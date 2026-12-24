@@ -1,0 +1,48 @@
+{
+  "start": "review",
+  "screens": {
+    "review": {
+      "title": "Review the Calendar solution",
+      "body": "The spec describes a real event creation tool, a separately checked fixture, and one authorized live check in the designated test calendar. Review the bridge and the expected evidence before continuing.",
+      "criteria": ["CR-CYCLE-01", "CR-CYCLE-05"],
+      "actions": [
+        {"label": "Approve spec and continue", "to": "planning"}
+      ]
+    },
+    "planning": {
+      "title": "Plan QA returned to Task",
+      "body": "Attempt 2 is active. The first plan relied on a synthetic fixture for the integration criterion. Creator is adding a separate integration check within the approved scope.",
+      "criteria": ["CR-CYCLE-02"],
+      "actions": [
+        {"label": "Inspect the build stage", "to": "build"},
+        {"label": "Inspect the approved spec", "to": "review"}
+      ]
+    },
+    "build": {
+      "title": "Isolated checks returned to Build",
+      "body": "Candidate 2 is active. Candidate 1 failed the timed-event example. The contract and approval are still current, and the first failure remains available in the attempt history.",
+      "criteria": ["CR-CYCLE-02", "CR-CYCLE-07"],
+      "actions": [
+        {"label": "Inspect a passed integration check", "to": "delivery"},
+        {"label": "Inspect blocked integration", "to": "blocked"}
+      ]
+    },
+    "blocked": {
+      "title": "Integration evidence is pending",
+      "body": "The fixture passed. The bridge needs access to the designated test calendar to prove real event creation. The current candidate is available for inspection and its creation run is marked partial.",
+      "criteria": ["CR-CYCLE-05", "CR-CYCLE-06"],
+      "actions": [
+        {"label": "Review the proposed scope change", "to": "review"},
+        {"label": "Inspect the last build attempt", "to": "build"}
+      ]
+    },
+    "delivery": {
+      "title": "Calendar tool ready",
+      "body": "Creator verified the synthetic example and an actual event in the designated test calendar. The delivery receipt records the published tool version, the integration version, and the event identifier from the test.",
+      "criteria": ["CR-CYCLE-01", "CR-CYCLE-05"],
+      "actions": [
+        {"label": "Inspect build evidence", "to": "build"}
+      ]
+    }
+  }
+}

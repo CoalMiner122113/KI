@@ -1,0 +1,82 @@
+{
+  "contract": {
+    "delivery": {
+      "publish": false
+    },
+    "port": null,
+    "spec": {
+      "acceptance": [],
+      "failure_modes": [],
+      "inputs": {
+        "type": "object"
+      },
+      "markdown": "# KI\n\n## Purpose\n\nLocal service and tool host.\n\n## Input contract\n\n```json\n{\n  \"type\": \"object\"\n}\n```\n\n## Output contract\n\n```json\n{}\n```\n\n## Side effects\n\nNone specified.\n\n## Permissions\n\n- None specified\n\n## Failure modes\n\n- None specified\n\n## Acceptance criteria\n\n- None specified\n",
+      "name": "KI",
+      "outputs": {},
+      "permissions": [
+        "KI operator authentication for the read-only directory metadata endpoint",
+        "Read configured checkout and runtime paths, selected Creator project metadata, and existing checkout-ownership marker",
+        "Check existence and file type at the documented fixed paths and known project spec filenames"
+      ],
+      "purpose": "Help KI operators find, navigate, and update specifications and locate their directories.",
+      "side_effects": "",
+      "version": 1
+    },
+    "workflow": {
+      "edges": [
+        {
+          "from": "input",
+          "to": "output",
+          "when": "always"
+        }
+      ],
+      "mode": "graph",
+      "nodes": [
+        {
+          "config": {},
+          "id": "input",
+          "type": "input",
+          "x": 80,
+          "y": 100
+        },
+        {
+          "config": {},
+          "id": "output",
+          "type": "output",
+          "x": 480,
+          "y": 100
+        }
+      ],
+      "version": 1
+    }
+  },
+  "contract_digest": "2ee49e7ca5ff57934daecd292e546fd4503cc244a450bec41b52ca916e0e4e8d",
+  "criteria": [
+    {
+      "check": "manual",
+      "id": "MANUAL-01",
+      "text": "Open the manual from the KI sidebar, navigate to each section, refresh, and reach Creator and the manual again from their links. Repeat with model and app services stopped."
+    },
+    {
+      "check": "manual",
+      "id": "MANUAL-02",
+      "text": "Using the manual, find the current spec, revision history, and an exact published artifact version in a fixture Creator project. Also find the draft instructions for an empty project."
+    },
+    {
+      "check": "manual",
+      "id": "MANUAL-03",
+      "text": "Use the documented revision path to submit and review a fixture project change. Verify that the prior revision is still visible. Confirm that the manual matches the separate component and iOS catalogue flows."
+    },
+    {
+      "check": "manual",
+      "id": "MANUAL-04",
+      "text": "Change the configured Creator root in an isolated KI instance and verify that **Directories** reflects it. Check that the page distinguishes the source checkout, project checkout, and runtime home and handles missing paths without exposing private file contents."
+    },
+    {
+      "check": "manual",
+      "id": "MANUAL-05",
+      "text": "Verify keyboard navigation, copy feedback, and narrow-screen readability. Confirm that viewing the manual makes no project, release, or service changes."
+    }
+  ],
+  "dependencies": []
+}

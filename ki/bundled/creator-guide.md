@@ -1,0 +1,22 @@
+# Building with KI Creator
+
+- A project is the outcome and workspace for a body of work. Read its brief and project spec for the requirements and end-to-end acceptance. A project can deliver tools or services, refine them, or reuse published versions. Artifacts can have their own source checkouts.
+- A tool is a bounded operation with structured input and a result or receipt, usually a Python `run(data)` function or a workflow. It can call a pinned service. Use Tool Builder for new tools and include schemas and a synthetic fixture.
+- A service is a persistent application, server, or worker with a lifecycle and a health contract. Keep ordinary UI actions and private endpoints in the service unless another consumer needs a separate callable tool. Use Service Builder for new services. Generated services use standard-library Python, a loopback listener, a `--port` argument, a `GET /health` response, and graceful SIGTERM shutdown. Let KI check IDs, ports, ownership, and readiness.
+- Wishlist v1 is one service. Its item editor stays inside the app. Calendar event creation is a tool that returns a receipt. The macOS Calendar bridge is the service that provides the persistent, permissioned runtime.
+- KI Catalog is the shared inventory of published artifacts. Reuse a tool or service by referencing its catalog ID and explicit version. Refine an existing artifact under the same ID in its owning checkout. Use the project dependency pins when you describe or implement a workflow.
+- A project Git checkpoint records the project spec and exact component and dependency versions. Published components have their own release numbers and source history. A primary service can share the project checkout. Reusable tools publish from their canonical tool checkouts.
+- In **Review Specs**, start with the requested outcome, build contract, dependencies, acceptance checks, and a prototype or headless exception. The operator approves the spec and its delivery scope. Creator drafts and checks the plan, builds a staged candidate, gathers evidence, and publishes when the review authorizes it. Older in-flight projects can use the manual stages. Service deployment requires its own action.
+- If scope, permissions, or a dependency pin must change, return a proposed spec revision for review with the exact change and reason. Use the creation map and recorded diagnostics to inspect progress. If a revision, pin, or approval is missing, surface it. A source edit in OpenCode does not approve a spec, publish an artifact, or start a service in KI. The Creator workspace records those actions.
+
+## Build contract verification
+
+- For a tool, the build contract is an object with `spec`, `sample`, and `expected`. Put its purpose and schemas in `spec.purpose`, `spec.inputs`, and `spec.outputs`. The synthetic sample must match the input schema and expected must match the output schema. Use stable fixture values for outputs such as generated IDs.
+- KI schemas support `type`, `properties`, `required`, `items`, `additionalProperties` (boolean), and `description`. Use one type per schema. Leave rules such as timestamp parsing, relative dates, or duplicate handling to acceptance criteria and implementation tests.
+- New services need `spec` and an unprivileged loopback `port`. Include an optional graph `workflow` for tool, service, and model orchestration. Built-in service refinements keep their existing runtime adapter.
+- Use **Edit spec → Build contract → Verify contract** in Creator to check inputs before saving. If KI supplied a validator command in the OpenCode context, run it from the indicated directory against the spec manifest or pass a full draft document on stdin. Keep actual Calendar data and private fixtures out of the repository. A schema check validates the contract and synthetic examples. Implementation, permission, lifecycle, and behavior checks are separate.
+- If proposing a contract, show the validated draft to the user for review. Avoid saying it was applied before Creator records a saved revision.
+
+## Troubleshooting builds
+
+Use the build diagnostic from the selected Creator revision or the run details. Check the named stage before deciding how to fix the failure. A builder response or generated Python error occurs before the candidate is executed. A fixture mismatch means the candidate ran and its output differed from the approved example. Use the reported source location when it is available, and use synthetic inputs to reproduce an execution failure.

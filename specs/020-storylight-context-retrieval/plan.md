@@ -1,0 +1,8 @@
+# Storylight retrieval evaluation plan
+
+1. Use the existing summarizer and scene planner as the baseline. Run a synthetic two-volume collection plus an unrelated book. Include an alias reveal, a gear replacement, a recurring location described with different words, and a scene where chronological order within the chapter matters.
+2. Compare exact lookup with a local SQLite FTS5 passage index. Start from source paragraphs or short adjacent groups. Use structured world events for state transitions and exact IDs for facts and reference assets. Keep each passage independently verifiable against the current source.
+3. Use the same eligible corpus and context budget for hybrid search. Merge candidates from keyword search and locally computed embedding similarity before ranking. A local cache and direct similarity scoring are sufficient for the fixture. Measure the embedding query overhead and separate cold and repeat run latency. Record retrieval separately from inference and image rendering, which runs after scene planning.
+4. Record a decision with evidence. If semantic retrieval earns a place, specify edit invalidation, collection scope and runtime integration before deploying it. The Mac studio owns the index and the export. KI inference and the offline iPhone snapshot reader are existing integration points.
+
+SQLite’s local text index supports BM25 ranking. Dense retrieval has shown gains on open-domain question answering, which motivates testing paraphrase cases on Storylight’s own fiction and continuity tasks. [SQLite FTS5](https://www.sqlite.org/fts5.html#the_bm25_function) · [Dense Passage Retrieval](https://aclanthology.org/2020.emnlp-main.550/)

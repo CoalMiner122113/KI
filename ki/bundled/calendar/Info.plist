@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>local.ki.calendar-adapter</string>
+    <key>CFBundleName</key>
+    <string>KI Calendar Bridge</string>
+    <key>CFBundleDisplayName</key>
+    <string>KI Calendar Bridge</string>
+    <key>CFBundleExecutable</key>
+    <string>KI Calendar Bridge</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>KI uses Calendar access to list writable calendars, add events you request, and verify which calendar received the event.</string>
+</dict>
+</plist>

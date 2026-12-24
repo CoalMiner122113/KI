@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "repositories": {
+    "platform/ki": {"location": "platform/ki"},
+    "services/storylight": {"location": "services/storylight", "previous": "storylight"}
+  },
+  "components": {
+    "service/ki": {"repository": "platform/ki", "paths": ["ki", "ki_ctl.py", "scripts", "tests", "README.md", "AGENTS.md"], "workflow": "source"},
+    "service/creator": {"repository": "platform/ki", "paths": ["ki/creator.py", "ki/creator_build.py", "ki/creator_catalog.py", "ki/creator_companion.py", "ki/creator_context.py", "ki/creator_cycle.py", "ki/creator_integration.py", "ki/creator_ios.py", "ki/creator_models.py", "ki/creator_repo.py", "ki/creator_solution.py", "ki/creator_validate.py", "ki/creator_workspace.py", "ki/web/creator"], "workflow": "source"},
+    "service/storylight": {"repository": "services/storylight", "paths": ["audiobook-studio", "setup", "workflows", "requirements.txt"], "workflow": "source"},
+    "ios-app/storylight-companion": {"repository": "platform/ki", "paths": ["ios/StorylightCompanion"], "workflow": "xcode", "scheme": "StorylightCompanion", "xcode_project": "ios/StorylightCompanion/StorylightCompanion.xcodeproj"},
+    "ios-app/creator-companion": {"repository": "platform/ki", "paths": ["ios/CreatorCompanion"], "workflow": "xcode", "scheme": "CreatorCompanion", "xcode_project": "ios/CreatorCompanion/CreatorCompanion.xcodeproj"},
+    "ios-app/wishlist-companion": {"repository": "platform/ki", "paths": ["ios/WishlistCompanion"], "workflow": "xcode", "scheme": "WishlistCompanion", "xcode_project": "ios/WishlistCompanion/WishlistCompanion.xcodeproj"},
+    "ios-app/learning-companion": {"repository": "platform/ki", "paths": ["ios/LearningCompanion"], "workflow": "xcode", "scheme": "LearningCompanion", "xcode_project": "ios/LearningCompanion/LearningCompanion.xcodeproj"}
+  }
+}

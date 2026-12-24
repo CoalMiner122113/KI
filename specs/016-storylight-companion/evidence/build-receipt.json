@@ -1,0 +1,15 @@
+{
+  "commit": null,
+  "version": "0.1.0",
+  "build": "1",
+  "xcode": "27.2 (27B52)",
+  "evidence": "Working-tree builds for iPhone and simulator passed. The simulator launched the app and showed the import confirmation for a Mac-exported snapshot. Swift checks passed for spoilers, integrity, revision handling, staging recovery and local reading-state preservation. Full simulator interaction and signed physical-device checks are pending. See specs/016-storylight-companion/evidence/local-qa.md.",
+  "checks": {
+    "simulator": "pending",
+    "device_build": "passed",
+    "signing": "pending",
+    "install": "pending",
+    "launch": "pending",
+    "upgrade": "pending"
+  }
+}

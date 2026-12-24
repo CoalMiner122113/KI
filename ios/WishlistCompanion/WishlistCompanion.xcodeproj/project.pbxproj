@@ -1,0 +1,620 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000014 /* iOSWishlist */ = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000002;
+		};
+		A10000000000000000000015 /* iOSWishlistCloud */ = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000003;
+		};
+		A10000000000000000000016 /* iOSWishlistApp */ = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000004;
+		};
+		A10000000000000000000018 /* iOSAssets */ = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000007;
+		};
+		A1000000000000000000001E /* embedShare */ = {
+			isa = PBXBuildFile;
+			fileRef = A1000000000000000000000D;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+				);
+			};
+		};
+		A10000000000000000000024 /* MacWishlist */ = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000002;
+		};
+		A10000000000000000000025 /* MacWishlistCloud */ = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000003;
+		};
+		A10000000000000000000026 /* MacWishlistApp */ = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000004;
+		};
+		A10000000000000000000028 /* MacAssets */ = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000007;
+		};
+		A1000000000000000000002F /* ShareWishlist */ = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000002;
+		};
+		A10000000000000000000030 /* ShareWishlistCloud */ = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000003;
+		};
+		A10000000000000000000031 /* ShareShareViewController */ = {
+			isa = PBXBuildFile;
+			fileRef = A10000000000000000000005;
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A1000000000000000000001C /* shareProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = A1000000000000000000001B;
+			remoteInfo = "Wishlist Share";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A1000000000000000000001F /* embedExtension */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A1000000000000000000001E,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		A10000000000000000000002 /* Wishlist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Wishlist.swift;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000003 /* WishlistCloud */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = WishlistCloud.swift;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000004 /* WishlistApp */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = WishlistApp.swift;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000005 /* ShareViewController */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ShareViewController.swift;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000006 /* WishlistChecks */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = WishlistChecks.swift;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000007 /* Assets */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder.assetcatalog;
+			path = Assets.xcassets;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000008 /* ShareInfo */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000009 /* iOSEntitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = "Wishlist-iOS.entitlements";
+			sourceTree = "<group>";
+		};
+		A1000000000000000000000A /* macEntitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = "Wishlist-macOS.entitlements";
+			sourceTree = "<group>";
+		};
+		A1000000000000000000000B /* iOSProduct */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.application;
+			path = Wishlist.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		A1000000000000000000000C /* MacProduct */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.application;
+			path = Wishlist.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		A1000000000000000000000D /* ShareProduct */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = "wrapper.app-extension";
+			path = WishlistShare.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A1000000000000000000001A /* iOSFrameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000002A /* MacFrameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000034 /* ShareFrameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A1000000000000000000000E /* sources */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000002,
+				A10000000000000000000003,
+				A10000000000000000000004,
+				A10000000000000000000007,
+			);
+			sourceTree = "<group>";
+			path = Sources;
+		};
+		A1000000000000000000000F /* share */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000005,
+				A10000000000000000000008,
+			);
+			sourceTree = "<group>";
+			path = Share;
+		};
+		A10000000000000000000010 /* config */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000009,
+				A1000000000000000000000A,
+			);
+			sourceTree = "<group>";
+			path = Config;
+		};
+		A10000000000000000000011 /* qa */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000006,
+			);
+			sourceTree = "<group>";
+			path = QA;
+		};
+		A10000000000000000000012 /* products */ = {
+			isa = PBXGroup;
+			children = (
+				A1000000000000000000000B,
+				A1000000000000000000000C,
+				A1000000000000000000000D,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000013 /* root */ = {
+			isa = PBXGroup;
+			children = (
+				A1000000000000000000000E,
+				A1000000000000000000000F,
+				A10000000000000000000010,
+				A10000000000000000000011,
+				A10000000000000000000012,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A10000000000000000000023 /* iOSTarget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000022;
+			buildPhases = (
+				A10000000000000000000017,
+				A1000000000000000000001A,
+				A10000000000000000000019,
+				A1000000000000000000001F,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1000000000000000000001D,
+			);
+			name = "Wishlist iOS";
+			productName = Wishlist;
+			productReference = A1000000000000000000000B;
+			productType = "com.apple.product-type.application";
+		};
+		A1000000000000000000002E /* MacTarget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1000000000000000000002D;
+			buildPhases = (
+				A10000000000000000000027,
+				A1000000000000000000002A,
+				A10000000000000000000029,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Wishlist macOS";
+			productName = Wishlist;
+			productReference = A1000000000000000000000C;
+			productType = "com.apple.product-type.application";
+		};
+		A1000000000000000000001B /* ShareTarget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000037;
+			buildPhases = (
+				A10000000000000000000032,
+				A10000000000000000000034,
+				A10000000000000000000033,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Wishlist Share";
+			productName = WishlistShare;
+			productReference = A1000000000000000000000D;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A10000000000000000000001 /* project */ = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 2720;
+				BuildIndependentTargetsInParallel = 1;
+				TargetAttributes = {
+					A10000000000000000000023 = {
+						CreatedOnToolsVersion = 27.2;
+						SystemCapabilities = {
+							com.apple.iCloud = {
+								enabled = 1;
+							};
+							com.apple.ApplicationGroups.iOS = {
+								enabled = 1;
+							};
+						};
+					};
+					A1000000000000000000002E = {
+						CreatedOnToolsVersion = 27.2;
+						SystemCapabilities = {
+							com.apple.iCloud = {
+								enabled = 1;
+							};
+						};
+					};
+					A1000000000000000000001B = {
+						CreatedOnToolsVersion = 27.2;
+						SystemCapabilities = {
+							com.apple.iCloud = {
+								enabled = 1;
+							};
+							com.apple.ApplicationGroups.iOS = {
+								enabled = 1;
+							};
+						};
+					};
+				};
+			};
+			buildConfigurationList = A1000000000000000000003A;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A10000000000000000000013;
+			productRefGroup = A10000000000000000000012;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A10000000000000000000023,
+				A1000000000000000000002E,
+				A1000000000000000000001B,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A10000000000000000000019 /* iOSResources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000018,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000029 /* MacResources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000028,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000033 /* ShareResources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A10000000000000000000017 /* iOSSources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000014,
+				A10000000000000000000015,
+				A10000000000000000000016,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000027 /* MacSources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000024,
+				A10000000000000000000025,
+				A10000000000000000000026,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000032 /* ShareSources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000000000000000000002F,
+				A10000000000000000000030,
+				A10000000000000000000031,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A1000000000000000000001D /* shareDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1000000000000000000001B;
+			targetProxy = A1000000000000000000001C;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A10000000000000000000020 /* iOSDebug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Config/Wishlist-iOS.entitlements";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Wishlist;
+				PRODUCT_BUNDLE_IDENTIFIER = ki.wishlist.companion;
+				PRODUCT_NAME = Wishlist;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+			};
+			name = Debug;
+		};
+		A10000000000000000000021 /* iOSRelease */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Config/Wishlist-iOS.entitlements";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Wishlist;
+				PRODUCT_BUNDLE_IDENTIFIER = ki.wishlist.companion;
+				PRODUCT_NAME = Wishlist;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+			};
+			name = Release;
+		};
+		A1000000000000000000002B /* MacDebug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Config/Wishlist-macOS.entitlements";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Wishlist;
+				PRODUCT_BUNDLE_IDENTIFIER = ki.wishlist.companion;
+				PRODUCT_NAME = Wishlist;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ENABLE_APP_SANDBOX = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.shopping";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			};
+			name = Debug;
+		};
+		A1000000000000000000002C /* MacRelease */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Config/Wishlist-macOS.entitlements";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Wishlist;
+				PRODUCT_BUNDLE_IDENTIFIER = ki.wishlist.companion;
+				PRODUCT_NAME = Wishlist;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ENABLE_APP_SANDBOX = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.shopping";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+			};
+			name = Release;
+		};
+		A10000000000000000000035 /* ShareDebug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Config/Wishlist-iOS.entitlements";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Wishlist;
+				PRODUCT_BUNDLE_IDENTIFIER = ki.wishlist.companion.share;
+				PRODUCT_NAME = WishlistShare;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = Share/Info.plist;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		A10000000000000000000036 /* ShareRelease */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Config/Wishlist-iOS.entitlements";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Wishlist;
+				PRODUCT_BUNDLE_IDENTIFIER = ki.wishlist.companion.share;
+				PRODUCT_NAME = WishlistShare;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = Share/Info.plist;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		A10000000000000000000038 /* projectDebug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				MARKETING_VERSION = 0.3.0;
+				SWIFT_VERSION = 5.0;
+				WISHLIST_SIGNING_NO = WISHLIST_LOCAL_ONLY;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(WISHLIST_SIGNING_$(CODE_SIGNING_ALLOWED))";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A10000000000000000000039 /* projectRelease */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				MARKETING_VERSION = 0.3.0;
+				SWIFT_VERSION = 5.0;
+				WISHLIST_SIGNING_NO = WISHLIST_LOCAL_ONLY;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(WISHLIST_SIGNING_$(CODE_SIGNING_ALLOWED))";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A10000000000000000000022 /* iOSConfigs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000020,
+				A10000000000000000000021,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000000000000000000002D /* MacConfigs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000000000000000000002B,
+				A1000000000000000000002C,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000037 /* ShareConfigs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000035,
+				A10000000000000000000036,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000000000000000000003A /* projectConfigs */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000038,
+				A10000000000000000000039,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A10000000000000000000001 /* Project object */;
+}

@@ -1,0 +1,25 @@
+# Standalone KI Learning implementation plan
+
+## Ownership and integration
+
+Keep this requirements set in the KI checkout as the platform integration reference. Provision the Mac service’s project checkout in Creator under the configured project root, with `ki-learning` as the default project slug. Move the Mac application source, browser workspace, tests, and release definition into that checkout. Keep the native app in `ios/LearningCompanion/` and track its exact build in the [iOS App Catalogue](../015-ios-app-catalogue/README.md).
+
+Use the [KI independent service registration contract](../004-hub/spec.md#target-architecture-for-independent-services) and [Service Builder adoption flow](../007-service-builder/spec.md). Record the stable service ID `ki-learning`, source and release revisions, per-user launchd job, loopback address and port, readiness probe, data and log paths, lifecycle controls, and KI inference dependency. Confirm a free loopback port during implementation. Keep the Learning store and secrets in a service-owned application support directory outside Git. Publish and activate releases separately.
+
+Use the existing [authenticated KI inference API](../004-hub/api.md) through its queue for intake, generation, review, and corrections. Keep the inference client credential on the Mac. Record model and context for each stage. Learning readiness covers its listener and persistent store. Report inference as a separate dependency so study works when the model or hub is stopped.
+
+## Build order
+
+1. **Extract the service.** Reuse the existing course validators, study event reducer, and generation pipeline. Move persistence, job recovery, browser assets, and API handling into a separate process. Provide an authenticated Mac workspace and a readiness probe. Run it with a temporary store and an isolated inference fixture.
+2. **Register and supervise.** Add the KI catalogue registration and lifecycle adapter. Keep **Services → KI Learning** as the Mac entry point and direct the old local workspace URL to the new local origin after cutover. Use a separate user LaunchAgent so Learning keeps serving during a KI restart. Exercise start, stop, restart, health, port conflicts, and a failed activation without using the installed library.
+3. **Preserve the phone contract.** Run the Swift and browser fixture checks against the standalone API. Keep the same private hostname, route prefix, request and response formats, package format, and credential scope. Repoint the existing Tailscale Serve mount directly to the standalone listener, with the backend path prefix included. Keep the phone’s signed build and enrollment unchanged. Verify unauthenticated rejection and that operator endpoints are unreachable through the proxy.
+4. **Build and rehearse migration.** Drain the old browser outbox and quiesce Learning writes and job claims. Use a consistent SQLite snapshot to stage a new store containing only Learning data. Validate identities, row counts, event cursor positions, revisions, credentials, and in-flight job checkpoints. Keep the source snapshot available for recovery. Exercise dry run, rerun, interrupted import, failed activation, and rollback before and after new study events.
+5. **Cut over.** Reconcile the production Mac browser outbox and any generation checkpoint before the write pause. Stage and check the new release, move routing to it, and unlock writes once. Verify the installed app reconnects with its existing enrollment and syncs through the unchanged private endpoint. Retire the hub’s Learning worker and write handlers after a verified cutover. Keep the legacy source snapshot through the rollback window.
+6. **Verify and record delivery.** Run KI and service regressions, browser and Swift contract checks, the full local-model course generation check, and physical iPhone download, airplane mode, accessibility, sync, and correction checks. Record exact KI adapter, Mac service, and iPhone source revisions, release and build IDs, and independent lifecycle and migration results. Keep the installed library and credential data out of evidence.
+
+## Plan QA
+
+- Confirm that an operator can study and use phone download and sync while KI is unavailable. Interrupt one inference request and verify its durable job checkpoint survives a restart and a retry without duplicate publication.
+- Review each credential boundary. A browser operator, device token, and inference client have distinct scopes. Confirm the direct private proxy accepts device routes and provides no route to either local operator interface.
+- Check migration with a deliberately nonempty synthetic library, including an unpublished draft, historical assessment revision, expired and revoked enrollments, and both synchronized and pending study events. Verify that a failed release cannot make a stale copy authoritative after new writes.
+- Rerun learning behavior checks against the independent service. Keep prior in-process evidence as a baseline. Track completion of the live AI course separately from fixture successes and device installation.

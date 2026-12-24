@@ -1,0 +1,67 @@
+{
+  "screens": {
+    "directories": {
+      "actions": [
+        {
+          "label": "Back to the manual",
+          "to": "manual"
+        }
+      ],
+      "body": "Show the verified KI checkout, configured Creator root, selected project, app source, MacBook Setup sibling and runtime home. Label missing locations unavailable. Copy is offered only on resolved rows. The project selector uses existing project IDs and the page reads directory metadata only.",
+      "criteria": [
+        "MANUAL-04",
+        "MANUAL-05"
+      ],
+      "title": "Directories"
+    },
+    "find": {
+      "actions": [
+        {
+          "label": "Back to the manual",
+          "to": "manual"
+        }
+      ],
+      "body": "Open Creator, choose a project, then select Review Specs and Project spec. Use KI Catalog to find published versions.",
+      "criteria": [
+        "MANUAL-02"
+      ],
+      "title": "Find a spec"
+    },
+    "manual": {
+      "actions": [
+        {
+          "label": "Find a spec",
+          "to": "find"
+        },
+        {
+          "label": "Update a spec",
+          "to": "update"
+        },
+        {
+          "label": "Directories",
+          "to": "directories"
+        }
+      ],
+      "body": "KI is the local AI hub on the Mac. Creator holds project requirements, plans, acceptance evidence, and version records.",
+      "criteria": [
+        "MANUAL-01",
+        "MANUAL-05"
+      ],
+      "title": "About & Manual"
+    },
+    "update": {
+      "actions": [
+        {
+          "label": "Back to the manual",
+          "to": "manual"
+        }
+      ],
+      "body": "Open the current revision, propose a change, and review the saved revision before approval. Component specs and iOS candidates have their own edit or refine actions.",
+      "criteria": [
+        "MANUAL-03"
+      ],
+      "title": "Update a spec"
+    }
+  },
+  "start": "manual"
+}

@@ -1,0 +1,77 @@
+[
+  {
+    "check": "The manual loads at `/#about` after a refresh, and clicking sidebar entries navigates between sections. All sections render without error when model services and app services are stopped.",
+    "criteria": [
+      "MANUAL-01",
+      "MANUAL-05"
+    ],
+    "prerequisites": [
+      "KI hash router is functional"
+    ],
+    "title": "Implement stable `/about` page route with sidebar link and hash navigation",
+    "work": "Add `/#about` route to KI's hash router, create a sidebar menu entry labeled **About & Manual**, and implement section anchors: **About KI**, **Find a spec**, **Update a spec**, and **Directories**. Ensure links persist across refreshes and that the page remains viewable without inference or app services."
+  },
+  {
+    "check": "The endpoint returns valid JSON for known and unknown `project` IDs. A missing project yields standard rows; an invalid ID yields the same without selected project data. A resolved directory row includes a valid path; missing directories show `unavailable`. Copy-to-clipboard is enabled only on available rows. No filesystem traversal beyond documented paths occurs.",
+    "criteria": [
+      "MANUAL-04",
+      "MANUAL-05"
+    ],
+    "prerequisites": [
+      "KI config API provides Creator root",
+      "KI installer metadata includes source checkout path",
+      "KI runtime exposes its home directory"
+    ],
+    "title": "Build `/api/v1/manual/directories` endpoint with `project` parameter support",
+    "work": "Implement a read-only `/api/v1/manual/directories` endpoint that accepts an optional `project` query parameter (a Creator project ID). Return an array of directory metadata: label, path, origin (configured/default/unavailable), and availability (available/unavailable). Use verified installer metadata to resolve KI source, runtime home, and MacBook Setup sibling. Resolve Creator root from config and selected project checkout using existing Creator checkout-ownership check. For project rows, include visible project spec and version manifest filenames. Ensure no file contents, credentials, or writes occur."
+  },
+  {
+    "check": "The **Directories** section displays at least five rows: KI source checkout, Creator root, runtime home, MacBook Setup sibling, and app source (Storylight). When Creator root is changed in config, the displayed path updates accordingly. Invalid paths show `unavailable` and do not expose contents. Copy feedback appears on successful action.",
+    "criteria": [
+      "MANUAL-04",
+      "MANUAL-05"
+    ],
+    "prerequisites": [
+      "`/api/v1/manual/directories` endpoint implemented"
+    ],
+    "title": "Populate **Directories** section with dynamic metadata and copy functionality",
+    "work": "Render the `directories` screen using data from `/api/v1/manual/directories`. Display each directory row with label, path, origin tag (configured/default/unavailable), and availability badge. Add a **Copy path** button on available rows that provides visual feedback (e.g., toast) on success. Handle empty Creator configuration or missing app source rows gracefully."
+  },
+  {
+    "check": "Clicking **Open Creator** launches the Creator app. The displayed path matches the documented sequence. When Creator is unavailable, a placeholder message appears with a clear prerequisite. A fixture project with a spec shows its location; an empty project shows draft request instructions.",
+    "criteria": [
+      "MANUAL-01",
+      "MANUAL-02"
+    ],
+    "prerequisites": [
+      "KI has Creator integration endpoint or launch command",
+      "Fixture Creator project exists for testing"
+    ],
+    "title": "Implement **Find a spec** flow: link to Creator and explain navigation path",
+    "work": "Add **Open Creator** as the primary link in **Find a spec**, with a descriptive path: **Creator → Projects → choose a project → Review Specs → Project spec**. Include fallback guidance for when a project spec is absent: **request a draft in Creator chat**. Add link to **Creator → KI Catalog**, and explain how to find published versions and their owning project. For unavailable Creator/KI Catalog, display a note on prerequisite availability."
+  },
+  {
+    "check": "The **Update a spec** section lists all four revision paths with exact guidance. Each path includes an actionable Creator action or manual workflow. A fixture project change can be submitted, and the prior revision remains visible. Component and iOS flows are distinct and match catalogue entries.",
+    "criteria": [
+      "MANUAL-01",
+      "MANUAL-03"
+    ],
+    "prerequisites": [
+      "Fixture project with editable spec and revision history available",
+      "KI Catalog entry for Storylight iOS exists"
+    ],
+    "title": "Document revision workflows in **Update a spec** section and link to Creator actions",
+    "work": "Render four revision paths: (1) project requirements, (2) component spec edits, (3) iOS app candidate edits, and (4) repository-maintained KI specs. For each, specify how to open, propose, save, review, approve, QA, build, and publish. Link to Creator actions where applicable (e.g., **Edit spec → Save requirements revision**, **Read checkout edit**, **Edit draft**, repository commit workflow). Distinguish between active Creator-managed and legacy workflows."
+  },
+  {
+    "check": "From any visible Creator screen, the link opens the **About & Manual** page. A refresh or navigation within Creator preserves the manual open state.",
+    "criteria": [
+      "MANUAL-01"
+    ],
+    "prerequisites": [
+      "KI host exposes hash router to Creator context"
+    ],
+    "title": "Add reciprocal navigation: Creator link back to manual",
+    "work": "Add a fixed link in Creator (e.g., in its footer or help menu) labeled **KI About & Manual** that opens `/#about` in the KI host. Ensure this link functions regardless of the Creator tab or screen."
+  }
+]

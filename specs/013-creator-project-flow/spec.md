@@ -1,0 +1,33 @@
+# Creator project approval
+
+A new project opens one project spec and its conversation. The operator describes an outcome, reviews the agent's proposed spec, then approves once. Creator plans, builds, checks, and delivers the tools and services needed for that outcome. Artifact specs, QA, and source stay available for inspection.
+
+## Requirements
+
+- Apply the [KI taxonomy](../004-hub/taxonomy.md) during intake. Name the project outcome, classify each new or refined component, and record the published versions to reuse. Define an application action as a separate tool only when it needs its own callable contract. Review and test the project outcome across those boundaries.
+- Keep one project spec at a stable path and one pending draft. Each accepted agent revision replaces the pending draft at that location and retains prior revisions. Preserve component IDs on redraft. Reject a model response that silently drops a component or changes its identity.
+- Review the scope, component contracts, dependency order, checks, and authorized publication before any builder runs. Creator assigns available loopback ports when the agent leaves them open and retains the assignments on redraft. Project acceptance links to component evidence, whose check types are validated at the component level. Put unresolved product decisions in chat. Repair routine validation errors before offering approval. An incomplete draft explains what is missing.
+- Use an acyclic dependency graph. Reuse exact published pins. Under the same approval, build planned components in dependency order and resolve each planned reference to the exact checked release before building its consumer. Starting a new generated service requires explicit permission shown in the project review. Preserve the existing deployment controls for installed or unrelated services.
+- For independently supervised components, review the service registration contract with the project spec. QA checks restart, reconnection, data continuity, and rollback in a disposable instance. Preserve an existing app's catalog ID, checkout, persistent data, and dependent pins when adopting its runtime.
+- Retry failed publication from the project using the approved, checked candidate and its saved receipts. Match the candidate digest before publishing or recording an existing version. Keep any independent draft edits and issue no new integration writes during a delivery retry.
+- Persist the approved project revision, child revisions and runs, material scope decisions, and delivery receipts. Recover from restart using the persisted cursor and child run. Repeat approval requests are idempotent. A retry within scope keeps the existing approval. A material revision returns to the same project spec with the failed check and reason.
+- For a clarified macOS Calendar request, show the native bridge and Calendar tool together in the project spec. Creator builds and packages KI’s fixed EventKit adapter, validates synthetic inputs, and registers the checked bridge before requesting Calendar access. Authorize the exact test destination and events before issuing a live write.
+- A narrow follow-up can add a section to the existing spec while keeping component contracts and acceptance criteria intact. Preserve a previously planned native host runtime when the model omits it in an amendment.
+- Answer questions about a saved project and its prerequisites in the conversation. Preserve the draft, approval, and run when answering. An explicit request to revise the spec enters the draft workflow.
+- Surface pinned releases owned by the project checkout in the project spec library. If the project has no Creator draft, show the published Markdown on the Project spec page. Reused releases from other checkouts stay in Pinned versions. After a catalog pin is added or changed, open Pinned versions in the destination project.
+- Bind the approval button and an explicit approval in chat to the revision rendered in the review pane. A stale or conditional approval leaves the project unapproved. A missing Calendar runtime or live-test authorization leaves the approved requirements in a waiting state and queues no build or Calendar event.
+- For the fixed native Calendar adapter, validate the pinned release and every authorized test payload directly during plan QA. Show the failed stage, diagnostic, and available operation on the project when progress stops. A pre-write QA interruption may resume once under the same approval. An unresolved write requires reconciliation.
+- Retry a failed task draft or QA result within the current approval and show the attempt. When QA identifies a material scope change, prepare one replacement draft automatically and return to the same review link. Keep the existing approval attached to its prior revision.
+- Keep one primary approval control. Show current work and why it moved, along with an expandable history and evidence. A failed dependency stops its downstream work. A checked piece can remain available while the project is blocked. Deliver only when every required component has recorded its acceptance checks.
+- Resetting a project archives its existing record and leaves its checkout, messages, artifacts and releases intact. Create a distinct empty project. Archived projects are read-only in Creator and reachable from Projects.
+
+## Acceptance
+
+| ID | Scenario |
+| --- | --- |
+| CR-PROJECT-01 | Submit requirements and receive one validated project-spec draft with a primary approval action. Approve once and receive checked artifacts without manual task or build actions. |
+| CR-PROJECT-02 | Redraft with changed acceptance checks. The same project spec link and component IDs remain current. An invalid rename or stale approval queues no work. |
+| CR-PROJECT-03 | Approve a component and its internal dependency together. The dependency publishes first. The consumer's saved contract and git checkpoint contain the exact resulting version. |
+| CR-PROJECT-04 | A child loop or blocker shows its stage and reason under the project, and downstream work waits. Reopening the project shows the recorded attempt and current state. |
+| CR-PROJECT-05 | Reset Test to an empty checkout, with the previous Test accessible read-only under Archived projects. Repeating the reset request leaves one replacement. |
+| CR-PROJECT-06 | Open a project with an owned published service and no Creator draft. Project spec renders the pinned Markdown and the library links to its published release. An external dependency remains in Pinned versions. A later Creator draft takes precedence in the project spec reader. |

@@ -1,0 +1,13 @@
+:root { color-scheme: light dark; }
+:root[data-appearance="light"] { color-scheme: light; }
+:root[data-appearance="dark"] { color-scheme: dark; }
+
+ki-appearance { display: inline-flex; flex: none; }
+ki-appearance label {
+    display: inline-flex; align-items: center; gap: .45rem; margin: 0;
+    font: 500 .8rem/1.4 system-ui, sans-serif; color: inherit;
+}
+ki-appearance label > select {
+    display: inline-block; width: auto; margin: 0; padding: .3rem .4rem;
+    font: inherit; cursor: pointer; border-radius: .35rem;
+}
