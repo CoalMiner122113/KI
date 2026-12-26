@@ -3,12 +3,27 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from ki.engine import Hub, next_time, profile
 from ki.service import command
+
+
+@contextmanager
+def launcher_files():
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        model = root / "qwen3-coder-next.gguf"
+        model.write_bytes(b"GGUF")
+        binary = root / "llama-server"
+        binary.touch(mode=0o755)
+        with patch.multiple(
+            "ki.service", root=root, models={"qwen3-coder-next": model}, binary=binary
+        ):
+            yield binary, model
 
 
 class HubTest(unittest.TestCase):
@@ -99,9 +114,12 @@ else: raise AssertionError('network was allowed')
         )
 
     def test_launcher(self):
-        args = command("qwen3-coder-next")
-        self.assertNotIn("caffeinate", " ".join(args))
-        self.assertIn("127.0.0.1", args)
+        with launcher_files() as (binary, model):
+            args = command("qwen3-coder-next")
+            self.assertEqual(args[0], str(binary))
+            self.assertEqual(args[args.index("--model") + 1], str(model))
+            self.assertNotIn("caffeinate", " ".join(args))
+            self.assertEqual(args[args.index("--host") + 1], "127.0.0.1")
 
 
 class ReviewTest(unittest.TestCase):
@@ -213,11 +231,14 @@ class PermissionTest(unittest.TestCase):
 
 class LaunchSettingTest(unittest.TestCase):
     def test_context(self):
-        args = command("qwen3-coder-next", 8192)
-        self.assertEqual(args[args.index("--ctx-size") + 1], "8192")
-        for value in (0, -1, 1.5, True, 2**32):
-            with self.assertRaises(ValueError):
-                command("qwen3-coder-next", value)
+        with launcher_files() as (binary, model):
+            args = command("qwen3-coder-next", 8192)
+            self.assertEqual(args[0], str(binary))
+            self.assertEqual(args[args.index("--model") + 1], str(model))
+            self.assertEqual(args[args.index("--ctx-size") + 1], "8192")
+            for value in (0, -1, 1.5, True, 2**32):
+                with self.assertRaises(ValueError):
+                    command("qwen3-coder-next", value)
 
     def test_apps(self):
         from ki.service import development_apps
