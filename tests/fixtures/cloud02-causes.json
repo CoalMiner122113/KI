@@ -1,0 +1,126 @@
+{
+  "test_benchmark2.BenchmarkTests.test_behavior_and_mutations": {
+    "check": "direct",
+    "path": "/usr/bin/sandbox-exec"
+  },
+  "test_benchmark2.BenchmarkTests.test_stages_scores_repairs_and_grading": {
+    "check": "benchmark",
+    "exception": "AssertionError",
+    "path": "/usr/bin/sandbox-exec",
+    "statement": "self.assertEqual(r['status'],'complete',r.get('error'))",
+    "summary": "'failed' != 'complete'"
+  },
+  "test_builder.BuilderTest.test_worker_keeps_generated_python_diagnostic_without_source": {
+    "check": "worker",
+    "exception": "AssertionError",
+    "path": "/usr/bin/sandbox-exec",
+    "statement": "self.assertEqual(diagnostic[\"code\"], \"generated-python\")",
+    "summary": "'tool-launch' != 'generated-python'"
+  },
+  "test_change_execution.SourceExecutionTests.test_agent_skills_build_and_check_a_service_and_tool_from_one_revision": {
+    "check": "direct",
+    "path": "/usr/sbin/lsof"
+  },
+  "test_change_specs.ChangeSpecTests.test_draft_review_repairs_exact_rejected_contract_before_passing": {
+    "check": "review",
+    "exception": "AssertionError",
+    "path": "/usr/sbin/lsof",
+    "statement": "self.assertEqual(result[\"status\"], \"passed\", result)",
+    "summary": "'failed' != 'passed'"
+  },
+  "test_creator_build.CreatorBuildTests.test_calendar_candidate_can_use_an_offline_fixture": {
+    "check": "chained",
+    "path": "/usr/bin/sandbox-exec"
+  },
+  "test_creator_catalog.CatalogTests.test_generated_service_publishes_staged_then_deploys": {
+    "check": "direct",
+    "path": "/usr/sbin/lsof"
+  },
+  "test_creator_catalog.CatalogTests.test_publish_keeps_two_pins_and_existing_checkout_files": {
+    "check": "launch",
+    "exception": "AssertionError",
+    "path": "/usr/bin/sandbox-exec",
+    "statement": "self.assertEqual(item[\"state\"], \"delivery-review\", creator.load(self.hub, project)[\"messages\"])",
+    "summary": "'implementation-failed' != 'delivery-review'"
+  },
+  "test_creator_catalog.CatalogTests.test_stale_build_cannot_publish_and_new_base_keeps_old_spec": {
+    "check": "launch",
+    "exception": "AssertionError",
+    "path": "/usr/bin/sandbox-exec",
+    "statement": "self.assertEqual(item[\"state\"], \"delivery-review\", creator.load(self.hub, project)[\"messages\"])",
+    "summary": "'implementation-failed' != 'delivery-review'"
+  },
+  "test_creator_catalog.CatalogTests.test_storylight_tool_example_uses_synthetic_http": {
+    "check": "chained",
+    "path": "/usr/bin/sandbox-exec"
+  },
+  "test_creator_cycle.CreatorCycleTests.test_repairs_plan_and_candidate_under_one_approval": {
+    "check": "launch",
+    "exception": "AssertionError",
+    "path": "/usr/bin/sandbox-exec",
+    "statement": "self.assertEqual(actor[\"status\"], \"complete\", actor[\"events\"])",
+    "summary": "'blocked' != 'complete'"
+  },
+  "test_creator_solution.CreatorSolutionTests.test_calendar_conversation_produces_a_review_only_project_spec": {
+    "check": "draft",
+    "exception": "KeyError",
+    "path": "/usr/sbin/lsof",
+    "statement": "draft = project[\"solution\"][\"draft\"]",
+    "summary": "'draft'"
+  },
+  "test_creator_solution.CreatorSolutionTests.test_calendar_setup_builds_before_permission_and_previews_three_writes": {
+    "check": "draft",
+    "exception": "TypeError",
+    "path": "/usr/sbin/lsof",
+    "statement": "self.act(\"approve-project\", revision=draft[\"revision\"])",
+    "summary": "'NoneType' object is not subscriptable"
+  },
+  "test_creator_solution.CreatorSolutionTests.test_project_approval_can_build_and_start_a_new_loopback_service": {
+    "check": "draft",
+    "exception": "TypeError",
+    "path": "/usr/sbin/lsof",
+    "statement": "self.act(\"approve-project\", revision=draft[\"revision\"])",
+    "summary": "'NoneType' object is not subscriptable"
+  },
+  "test_creator_solution.CreatorSolutionTests.test_single_approval_builds_dependency_then_delivers_consumer": {
+    "check": "launch",
+    "exception": "AssertionError",
+    "path": "/usr/bin/sandbox-exec",
+    "statement": "self.assertEqual(run[\"status\"], \"complete\", run[\"events\"])",
+    "summary": "'blocked' != 'complete'"
+  },
+  "test_creator_workspace.CreatorWorkspaceTests.test_failed_first_build_can_import_an_approved_repair": {
+    "check": "launch",
+    "exception": "AssertionError",
+    "path": "/usr/bin/sandbox-exec",
+    "statement": "self.fail(self.item().get(\"error\"))",
+    "summary": "KI could not start the tool process."
+  },
+  "test_evaluations.EvaluationTests.test_pass_stops_and_interruption_is_retained": {
+    "check": "evaluation",
+    "exception": "KeyError",
+    "path": "/usr/bin/sandbox-exec",
+    "statement": "self.assertEqual((item[\"rounds\"],item[\"passed\"]),(1,True))",
+    "summary": "'passed'"
+  },
+  "test_evaluations.EvaluationTests.test_recall_and_track_variants": {
+    "check": "direct",
+    "path": "/usr/bin/sandbox-exec"
+  },
+  "test_evaluations.EvaluationTests.test_sandbox_cases_and_constraints": {
+    "check": "direct",
+    "path": "/usr/bin/sandbox-exec"
+  },
+  "test_evaluations.EvaluationTests.test_standalone_analysis_import_and_printed_output": {
+    "check": "direct",
+    "path": "/usr/bin/sandbox-exec"
+  },
+  "test_hub.HubTest.test_sandbox": {
+    "check": "direct",
+    "path": "/usr/bin/sandbox-exec"
+  },
+  "test_hub.PermissionTest.test_network_opt_in": {
+    "check": "direct",
+    "path": "/usr/bin/sandbox-exec"
+  }
+}
