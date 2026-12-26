@@ -9,6 +9,7 @@ import threading
 import time
 from urllib.request import ProxyHandler, Request, build_opener
 
+from . import host
 from .service_builder import _listener
 from .service_comfyui import launchctl
 
@@ -29,10 +30,15 @@ class Service:
         self.lock = threading.RLock()
 
     def status(self):
-        agent = launchctl("print", self.target)
+        metadata = dict(port=PORT, version=self.release["version"],
+                        source=self.release["source"], url=URL + "/learning/")
+        try:
+            agent = host.probe(launchctl, "print", self.target)
+            listener = host.probe(_listener, PORT)
+        except host.Unavailable as error:
+            return dict(**metadata, **host.unavailable(error))
         match = re.search(r"^\s*pid = (\d+)$", agent.stdout, re.M)
         pid = int(match[1]) if match else None
-        listener = _listener(PORT)
         owned = bool(pid and pid == listener["pid"] and listener["address"] == f"127.0.0.1:{PORT}")
         if owned:
             try:
@@ -50,17 +56,19 @@ class Service:
             state = "starting"
         else:
             state = "failed" if agent.returncode == 0 else "stopped"
-        return dict(**listener, state=state, owned=owned, port=PORT,
-                    version=self.release["version"], source=self.release["source"], url=URL + "/learning/")
+        if state == "stopped" and not self.plist.is_file():
+            return dict(**metadata, **host.unavailable("Launch agent is not installed."))
+        return dict(**metadata, **listener, state=state, owned=owned)
 
     def action(self, action):
         if action not in ("start", "stop", "restart"):
             raise ValueError("Unknown Learning lifecycle action.")
         with self.lock:
             status = self.status()
+            host.require_available(status)
             if status["state"] == "conflict":
                 raise ValueError("The Learning port is owned by another process.")
-            loaded = launchctl("print", self.target).returncode == 0
+            loaded = host.probe(launchctl, "print", self.target).returncode == 0
             if action == "start" and status["state"] in ("ready", "starting"):
                 return status
             if loaded and action == "stop":

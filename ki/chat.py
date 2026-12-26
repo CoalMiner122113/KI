@@ -19,7 +19,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request
 
-from . import creator_context, creator_models, model_context
+from . import creator_context, creator_models, host, model_context
 from .service import http
 
 PORT = 18766
@@ -44,12 +44,15 @@ class OpenCode:
 
     def status(self):
         process = self.process
-        running = process is not None and process.poll() is None
-        state = ("ready" if self.ready else "starting") if running else (
-            "failed" if process else "stopped" if self.binary else "unavailable"
-        )
-        return dict(state=state, port=PORT, pid=process.pid if running else None,
-                    last_started=self.hub.config("service_last_started:opencode", None))
+        metadata = dict(port=PORT, last_started=self.hub.config("service_last_started:opencode", None))
+        try:
+            running = process is not None and host.probe(process.poll) is None
+        except host.Unavailable as error:
+            return dict(**metadata, state="unavailable", pid=None, reason=str(error))
+        if not running and (not self.binary or not os.access(self.binary, os.X_OK)):
+            return dict(**metadata, state="unavailable", pid=None, reason="OpenCode is not installed.")
+        state = ("ready" if self.ready else "starting") if running else ("failed" if process else "stopped")
+        return dict(**metadata, state=state, pid=process.pid if running else None)
 
     def _http_request(self, path, project=None, data=None, **query):
         if project:
@@ -82,10 +85,10 @@ class OpenCode:
 
     def start(self):
         with self.lock:
-            if self.status()["state"] == "ready":
-                return self.status()
-            if not self.binary:
-                raise ValueError("OpenCode is unavailable on this Mac")
+            status = self.status()
+            host.require_available(status)
+            if status["state"] == "ready":
+                return status
             for record in self.hub.rows("SELECT body FROM service_defs"):
                 if json.loads(record["body"])["port"] == PORT:
                     raise ValueError(f"Port {PORT} is assigned to a KI service")
@@ -305,7 +308,9 @@ class OpenCode:
         if action == "start":
             return self.start()
         if action == "stop":
-            return self.stop()
+            with self.lock:
+                host.require_available(self.status())
+                return self.stop()
         if self.status()["state"] != "ready":
             raise ValueError("Start the OpenCode service first")
         project = self._project(data.get("project"))

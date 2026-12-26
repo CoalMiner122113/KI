@@ -44,6 +44,11 @@ def write_profile(path, model, context, output):
             os.unlink(temp.name)
 
 
+def require_idle(queue):
+    if any(item["state"] == "running" for item in queue.items):
+        raise ValueError("Wait for active inference to finish.")
+
+
 class Desktop:
     def __init__(self, hub, server):
         self.hub = hub
@@ -170,8 +175,9 @@ class Desktop:
         with self.lock:
             if self.pending:
                 raise ValueError("Wait for the current OpenCode sync to finish.")
-            live = self.hub.service.status(True)
             if operation != "stop":
+                live = self.hub.service.status(True)
+                self.hub.service.validate_change(operation, data, live)
                 if operation in ("reuse", "takeover"):
                     context = validate_context(window(live))
                 else:
@@ -180,10 +186,12 @@ class Desktop:
                 output = data.get("output", min(4096, context // 4))
                 if type(output) is not int or not 0 < output < context:
                     raise ValueError("Choose an output budget below the requested context.")
+                # Preflight can start OpenCode. Do not hold the queue during its HTTP calls.
+                with queue.cv:
+                    require_idle(queue)
                 self.preflight(context, output)
             with queue.cv:
-                if any(i["state"] == "running" for i in queue.items):
-                    raise ValueError("Wait for active inference to finish.")
+                require_idle(queue)
                 result = self.hub.service.action(operation, data)
             if operation == "stop":
                 self.state = {"state": "offline", "detail": "Last OpenCode profile retained"}

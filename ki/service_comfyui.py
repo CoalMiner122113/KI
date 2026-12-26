@@ -7,6 +7,7 @@ import subprocess
 import time
 from urllib.request import ProxyHandler, build_opener
 
+from . import host
 from .service_builder import _listener
 
 
@@ -18,9 +19,15 @@ HTTP = build_opener(ProxyHandler({}))
 
 
 def launchctl(*args):
-    return subprocess.run(
+    result = subprocess.run(
         ["/bin/launchctl", *args], capture_output=True, text=True, timeout=15
     )
+    # launchctl print reports an unloaded service separately from probe failures.
+    if args[0] == "print":
+        unloaded = result.returncode == 113 or (result.returncode and "Could not find service" in result.stderr)
+        if not unloaded and (result.returncode or not result.stdout.strip()):
+            raise host.Unavailable("Cannot inspect the launch agent.")
+    return result
 
 
 class Service:
@@ -31,10 +38,15 @@ class Service:
         self.plist = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 
     def status(self):
-        agent = launchctl("print", self.target)
+        metadata = dict(port=PORT, workspace=str(RUNTIME),
+                        last_started=self.hub.config("service_last_started:comfyui", None))
+        try:
+            agent = host.probe(launchctl, "print", self.target)
+            listener = host.probe(_listener, PORT)
+        except host.Unavailable as error:
+            return dict(**metadata, **host.unavailable(error))
         match = re.search(r"^\s*pid = (\d+)$", agent.stdout, re.M)
         agent_pid = int(match[1]) if match else None
-        listener = _listener(PORT)
         owned = bool(agent_pid and listener["pid"] == agent_pid and
                      listener["address"] == f"127.0.0.1:{PORT}")
         if owned:
@@ -51,16 +63,19 @@ class Service:
             state = "failed"
         else:
             state = "stopped" if self.plist.is_file() else "unavailable"
-        return dict(**listener, state=state, owned=owned, port=PORT,
-                    workspace=str(RUNTIME), last_started=self.hub.config("service_last_started:comfyui", None))
+        status = dict(**metadata, **listener, state=state, owned=owned)
+        if state == "unavailable":
+            status["reason"] = "Launch agent is not installed."
+        return status
 
     def action(self, action):
         with self.hub.lock:
             status = self.status()
+            host.require_available(status)
             if action == "stop":
                 if status["state"] == "conflict":
                     raise ValueError("KI can stop only its own ComfyUI launch agent.")
-                if launchctl("print", self.target).returncode == 0:
+                if host.probe(launchctl, "print", self.target).returncode == 0:
                     self._run("bootout", self.target)
             elif action == "start":
                 if status["state"] in ("ready", "starting"):
@@ -69,7 +84,7 @@ class Service:
                     raise ValueError("Port 8188 is occupied by a process outside the ComfyUI launch agent.")
                 if not self.plist.is_file():
                     raise ValueError("Install the ComfyUI launch agent from the Image Generation project.")
-                if launchctl("print", self.target).returncode == 0:
+                if host.probe(launchctl, "print", self.target).returncode == 0:
                     self._run("kickstart", self.target)
                 else:
                     self._run("bootstrap", self.domain, str(self.plist))

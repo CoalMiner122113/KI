@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from ki.desktop import Desktop, write_profile
+from ki.server import Queue
 
 
 class DesktopTests(unittest.TestCase):
@@ -46,7 +47,7 @@ class DesktopTests(unittest.TestCase):
         self.server._request.return_value = [{"info": {"role": "assistant", "tokens":
             {"input": 20000, "output": 1024, "cache": {"read": 10000}}}}]
         with self.assertRaisesRegex(ValueError, "/compact"):
-            self.desktop.change("restart", {"context_size": 32768}, Mock())
+            self.desktop.change("restart", {"context_size": 32768}, Queue(self.hub.service))
         self.hub.service.action.assert_not_called()
         self.server._request.assert_called_once()
         self.assertEqual(json.loads(self.link.read_text()), self.config)

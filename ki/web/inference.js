@@ -308,7 +308,7 @@ const inferenceWorkspace = (() => {
             if (local) {
                 status = (selected?.installed === false ? '<p>Install ' + (p.runtime === 'omlx' ? 'oMLX in Applications or the CLI at ' : runtimes[p.runtime]+' at ') +
                     '<code>' + esc(selected.executable) + '</code> to load this model.</p>' : '') +
-                    row(runtimes[activeRuntime], stale ? badge('Status unknown') : serviceBadge(service.state)) + row('Observed model', esc(stale ? 'Unknown' : service.model || 'Unavailable')) +
+                    row(runtimes[activeRuntime], stale ? badge('Status unknown') : serviceBadge(service.state) + serviceReason(service)) + row('Observed model', esc(stale ? 'Unknown' : service.model || 'Unavailable')) +
                     row('Loaded context', esc(stale ? 'Unknown' : service.active_context?.toLocaleString() || 'Unknown')) +
                     '<small>' + (stale ? 'Refresh to check the runtime.' : service.state === 'ready' && matches ? 'Running with this model and context.' : !available ? 'Selected artifact is unavailable locally.' :
                         'The profile describes the requested model and context.') + '</small><div class="actions">' +

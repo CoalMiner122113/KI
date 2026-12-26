@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
-from . import ownership
+from . import host, ownership
 from .service import identity, output
 
 http = build_opener(ProxyHandler({}))
@@ -34,20 +34,24 @@ class Service:
 
     def status(self, fresh=False):
         with self.lock:
-            if not fresh and time.monotonic() - self.at < 2:
+            if not fresh and self.at and time.monotonic() - self.at < 2:
                 return self.last
-            lines = output(
-                [
-                    "/usr/sbin/lsof",
-                    "-nP",
-                    f"-iTCP:{server_port}",
-                    "-sTCP:LISTEN",
-                    "-Fpcn",
-                ]
-            ).splitlines()
-            pid = next((int(x[1:]) for x in lines if x.startswith("p")), None)
-            owner = next((x[1:] for x in lines if x.startswith("c")), "")
-            address = next((x[1:] for x in lines if x.startswith("n")), "")
+            saved = self.hub.config("storylight_instance", {})
+            metadata = dict(
+                port=server_port,
+                projects_root=str(projects_root),
+                desired="running" if saved.get("enabled", False) else "stopped",
+                auto=saved.get("auto", False),
+                last_started=self.hub.config("service_last_started:storylight", saved.get("started")),
+            )
+            try:
+                listener = host.listener(output, server_port)
+                pid, address = listener["pid"], listener["address"]
+                token = host.process_identity(identity, pid)
+                active = self.child and host.probe(self.child.poll) is None
+            except host.Unavailable as error:
+                self.at = 0
+                return dict(**metadata, **host.unavailable(error))
             state = "stopped"
             if pid and address == f"127.0.0.1:{server_port}":
                 try:
@@ -62,39 +66,28 @@ class Service:
                     state = "unhealthy"
             elif pid:
                 state = "conflict"
-            saved = self.hub.config("storylight_instance", {})
-            if not pid and self.child and self.child.poll() is None:
+            if not pid and active:
                 state = "starting"
-            token = identity(pid)
-            if (state == "ready" and token and self.child and self.child.poll() is None
+            if (state == "ready" and token and active
                     and self.child.pid == pid == saved.get("pid") and token != saved.get("token")):
                 # The Python framework launcher can change argv before the app binds.
                 saved["token"] = token
                 self.hub.setting("storylight_instance", saved)
             owned = bool(pid and saved.get("pid") == pid and saved.get("token")
                          and token == saved["token"])
-            self.last = dict(
-                state=state,
-                pid=pid,
-                owner=owner,
-                owned=owned,
-                address=address,
-                port=server_port,
-                projects_root=str(projects_root),
-                desired="running" if saved.get("enabled", False) else "stopped",
-                auto=saved.get("auto", False),
-                last_started=self.hub.config("service_last_started:storylight", saved.get("started")),
-            )
+            self.last = dict(**metadata, **listener, state=state, owned=owned)
             self.at = time.monotonic()
             return self.last
 
     def action(self, action, data):
         with self.lock:
             s = self.status(True)
+            host.require_available(s)
             port = s["port"]
-            if action in ("settings", "start", "restart"):
-                if action == "restart":
-                    validate_port(data.get("port", port))
+            if action in ("start", "restart"):
+                requested = validate_port(data.get("port", port))
+                if requested != port and host.listener(output, requested)["pid"]:
+                    raise ValueError(f"Port {requested} is occupied")
             if action == "settings":
                 self.hub.setting(
                     "storylight_instance",
@@ -111,22 +104,13 @@ class Service:
                 child_pid = self.child.pid if self.child and self.child.poll() is None else None
                 pid = s["pid"] or child_pid
                 if (not pid or pid != saved.get("pid") or not saved.get("token")
-                        or identity(pid) != saved["token"] or s["pid"] not in (None, pid)):
+                        or host.probe(identity, pid) != saved["token"] or s["pid"] not in (None, pid)):
                     raise ValueError("KI can stop only the verified managed Storylight instance")
                 os.kill(pid, signal.SIGTERM)
                 for _ in range(100):
                     if self.child:
                         self.child.poll()
-                    lines = output(
-                        [
-                            "/usr/sbin/lsof",
-                            "-nP",
-                            f"-iTCP:{port}",
-                            "-sTCP:LISTEN",
-                            "-Fp",
-                        ]
-                    ).splitlines()
-                    if not next((x[1:] for x in lines if x.startswith("p")), None) and identity(pid) != saved["token"]:
+                    if not host.listener(output, port)["pid"] and identity(pid) != saved["token"]:
                         break
                     time.sleep(0.1)
                 else:

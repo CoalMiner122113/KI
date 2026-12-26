@@ -2,6 +2,7 @@
 
 import ast
 import json
+import os
 import re
 import subprocess
 import sys
@@ -10,7 +11,7 @@ from pathlib import Path
 from urllib.request import urlopen
 from .service import output
 from .chat import PORT as OPENCODE_PORT
-from . import specs, workflow as workflow_engine
+from . import host, specs, workflow as workflow_engine
 
 ID = re.compile(r"[a-z][a-z0-9-]{1,62}")
 RESERVED = {"llama-cpp", "tool-builder", "service-builder", "storylight", "comfyui", "opencode", "llama", "creator", "ki"}
@@ -307,13 +308,12 @@ def _latest_defs(hub):
 
 
 def _listener(port):
-    lines = output(
-        ["/usr/sbin/lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-Fpcn"]
-    ).splitlines()
-    pid = next((int(line[1:]) for line in lines if line.startswith("p")), None)
-    owner = next((line[1:] for line in lines if line.startswith("c")), "")
-    address = next((line[1:] for line in lines if line.startswith("n")), "")
-    return {"pid": pid, "owner": owner, "address": address}
+    return host.listener(output, port)
+
+
+def _can_launch(definition):
+    return (definition.get("host_runtime") == "macos-eventkit"
+            or os.access("/usr/bin/sandbox-exec", os.X_OK))
 
 
 def _health(port):
@@ -326,39 +326,40 @@ def _health(port):
         return False
 
 
+def _ownership(port, process):
+    listener = host.probe(_listener, port)
+    running = process is not None and host.probe(process.poll) is None
+    owned = running and (not listener["pid"] or
+                         (process.pid == listener["pid"] and listener["address"] == f"127.0.0.1:{port}"))
+    return listener, owned
+
+
+def _observation(definition, process):
+    try:
+        listener, owned = _ownership(definition["port"], process)
+    except host.Unavailable as error:
+        return host.unavailable(error)
+    if listener["pid"]:
+        state = ("ready" if _health(definition["port"]) else "unhealthy") if owned else "conflict"
+    else:
+        state = "starting" if owned else "failed" if process else "stopped"
+    status = dict(**listener, state=state, owned=owned)
+    if not _can_launch(definition):
+        status.update(can_launch=False, reason="Service sandbox unavailable.")
+    return status
+
+
 def managed_service(hub, service_id):
     processes = getattr(hub, "managed_service_processes", {})
     for row in _latest_defs(hub):
         if row["id"] != service_id:
             continue
         definition = json.loads(row["body"])
-        listener = _listener(definition["port"])
-        process = processes.get(row["id"])
-        owned = bool(process and process.poll() is None and
-                     (not listener["pid"] or
-                      (process.pid == listener["pid"] and
-                       listener["address"] == f"127.0.0.1:{definition['port']}")))
-        if listener["pid"]:
-            state = (
-                ("ready" if _health(definition["port"]) else "unhealthy")
-                if owned
-                else "conflict"
-            )
-        elif process and process.poll() is None:
-            state = "starting"
-        elif process and process.returncode is not None:
-            state = "failed"
-        else:
-            state = "stopped"
         return {
+                **_observation(definition, processes.get(row["id"])),
                 "id": row["id"],
                 "version": row["version"],
                 "port": definition["port"],
-                "state": state,
-                "pid": listener["pid"],
-                "owner": listener["owner"],
-                "owned": owned,
-                "address": listener["address"],
                 "last_started": hub.config(f"service_last_started:{row['id']}", None),
                 "workspace": definition["workspace"],
                 "spec": definition.get("spec", {}),
@@ -389,23 +390,14 @@ def service_action(hub, service_id, action):
         definition = json.loads(definitions[0]["body"])
         port = definition["port"]
         process = getattr(hub, "managed_service_processes", {}).get(service_id)
+        listener, owned = _ownership(port, process)
+        if listener["pid"] and not owned:
+            raise ValueError(f"Port {port} is occupied by a listener not owned by KI")
         if action in ("start", "restart"):
-            if action == "restart" and process and process.poll() is None:
-                process.terminate()
-                process.wait(timeout=10)
-                hub.managed_service_processes.pop(service_id, None)
-                old_log = hub.managed_service_logs.pop(service_id, None)
-                if old_log:
-                    old_log.close()
-            listener = _listener(port)
-            if action == "start" and process and process.poll() is None and (
-                not listener["pid"] or (listener["pid"] == process.pid and listener["address"] == f"127.0.0.1:{port}")
-            ):
+            if action == "start" and owned:
                 return managed_service(hub, service_id)
-            if listener["pid"]:
-                raise ValueError(
-                    f"Port {port} is occupied by {listener['owner']} PID {listener['pid']}"
-                )
+            if not _can_launch(definition):
+                raise ValueError("Service sandbox unavailable.")
             from .engine import profile
 
             workspace = Path(definition["workspace"])
@@ -417,6 +409,15 @@ def service_action(hub, service_id, action):
                 command = command_for(hub, definition)
             else:
                 command = ["/usr/bin/sandbox-exec", "-p", sandbox] + definition["launch_command"]
+            if action == "restart" and owned:
+                process.terminate()
+                process.wait(timeout=10)
+                hub.managed_service_processes.pop(service_id, None)
+                old_log = hub.managed_service_logs.pop(service_id, None)
+                if old_log:
+                    old_log.close()
+                if host.probe(_listener, port)["pid"]:
+                    raise ValueError(f"Port {port} is occupied")
             log = (workspace / "service.log").open("ab")
             process = subprocess.Popen(
                 command,
@@ -434,23 +435,20 @@ def service_action(hub, service_id, action):
             hub.managed_service_logs[service_id] = log
             hub.setting(f"service_last_started:{service_id}", time.time())
             deadline = time.monotonic() + 15
+            failure = f"Service failed readiness on 127.0.0.1:{port}; inspect its KI service log"
             while time.monotonic() < deadline and process.poll() is None:
-                listener = _listener(port)
-                if (
-                    listener["pid"] == process.pid
-                    and listener["address"] != f"127.0.0.1:{port}"
-                ):
-                    process.terminate()
-                    process.wait(timeout=5)
-                    hub.managed_service_processes.pop(service_id, None)
-                    failed_log = hub.managed_service_logs.pop(service_id, None)
-                    if failed_log:
-                        failed_log.close()
-                    raise ValueError("Service attempted to bind outside loopback")
-                if listener["pid"] == process.pid and _health(port):
-                    return next(
-                        s for s in managed_services(hub) if s["id"] == service_id
-                    )
+                try:
+                    listener = host.probe(_listener, port)
+                except host.Unavailable as error:
+                    # Clean up only the child just launched by this request.
+                    failure = str(error)
+                    break
+                if listener["pid"] == process.pid:
+                    if listener["address"] != f"127.0.0.1:{port}":
+                        failure = "Service attempted to bind outside loopback"
+                        break
+                    if _health(port):
+                        return managed_service(hub, service_id)
                 time.sleep(0.1)
             process.terminate()
             process.wait(timeout=5)
@@ -458,16 +456,9 @@ def service_action(hub, service_id, action):
             failed_log = hub.managed_service_logs.pop(service_id, None)
             if failed_log:
                 failed_log.close()
-            raise ValueError(
-                f"Service failed readiness on 127.0.0.1:{port}; inspect its KI service log"
-            )
+            raise ValueError(failure)
         if action == "stop":
-            if not process or process.poll() is not None:
-                listener = _listener(port)
-                if listener["pid"]:
-                    raise ValueError(
-                        f"PID {listener['pid']} is not owned by KI; explicit takeover is not supported for generated services"
-                    )
+            if not owned:
                 raise ValueError("Service is already stopped")
             process.terminate()
             try:
@@ -479,7 +470,7 @@ def service_action(hub, service_id, action):
             log = getattr(hub, "managed_service_logs", {}).pop(service_id, None)
             if log:
                 log.close()
-            return next(s for s in managed_services(hub) if s["id"] == service_id)
+            return managed_service(hub, service_id)
         raise ValueError("Unknown service action")
 
 

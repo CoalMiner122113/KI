@@ -121,6 +121,10 @@ function serviceBadge(status) {
         esc(serviceLabels[status] || 'Unknown') + '</span>';
 }
 
+function serviceReason(service) {
+    return service.reason ? ' <small>' + esc(service.reason) + '</small>' : '';
+}
+
 function serviceStatusItems() {
     const {service:llama, storylight, comfyui, opencode, creator, managed_services:managed = []} = state;
     return [
@@ -168,7 +172,7 @@ function serviceControl(service) {
 
 function serviceAction(service) {
     if (!service.adapter) return null;
-    if (['stopped','failed'].includes(service.state)) return 'start';
+    if (service.can_launch !== false && ['stopped','failed'].includes(service.state)) return 'start';
     if (service.owned && ['ready','unhealthy'].includes(service.state)) return 'stop';
     return null;
 }
@@ -190,7 +194,7 @@ function serviceRows(services) {
         }
         if (service.adapter === 'managed') detail.push('v' + esc(service.version));
         return '<li class="service-row" data-service="' + esc(service.id) + '">' +
-            '<div class="service-name">' + title + '<small>' + detail.join(' · ') + '</small></div>' +
+            '<div class="service-name">' + title + '<small>' + detail.join(' · ') + '</small>' + serviceReason(service) + '</div>' +
             serviceBadge(service.state) +
             '<dl class="service-times"><div><dt>Last run</dt><dd>' + serviceTime(service.last_started, 'Not recorded') +
             '</dd></div><div><dt>Next scheduled run</dt><dd>' + serviceTime(service.next_scheduled_run, 'Not scheduled') +
@@ -322,7 +326,7 @@ async function openCodePage(session, runtime) {
     const picker = ready ? openCodePickerMarkup() : '';
     if (!ready || !openCodeProject) return top + '<div class="oc-welcome">' +
         '<h2>' + (ready ? 'Open a workspace' : 'OpenCode · ' + (serviceLabels[service.state] || 'Unknown')) +
-        '</h2>' + (ready ? btn('Choose project…', 'oc/picker', true) : '') + '</div>' + picker;
+        '</h2>' + serviceReason(service) + (ready ? btn('Choose project…', 'oc/picker', true) : '') + '</div>' + picker;
     let project;
     try {
         project = await api('chat/project?' + new URLSearchParams({project: openCodeProject, ...openCodeCreatorScope()}));
@@ -821,40 +825,47 @@ async function render() {
     } else if (page === 'services' && id === 'learning' && state.learning) {
         const service = serviceStatusItems().find(item => item.id === 'learning');
         title = service.name;
-        body = serviceRows([service]) + actions(btn('Restart Learning','learningRestart'));
+        body = serviceRows([service]) + (['conflict','unavailable'].includes(service.state) ? '' : actions(btn('Restart Learning','learningRestart')));
     } else if (page === 'services' && id === 'storylight') {
         const sl = state.storylight;
         title = 'Storylight';
-        body = sec('Service status', row('Status', serviceBadge(sl.state === 'ready' && !sl.owned ? 'external' : sl.state)) + row('Last run', serviceTime(sl.last_started, 'Not recorded')) + row('Listener', esc(sl.owner || '—') + ' ' + esc(sl.pid || '')) + row('Address', esc(sl.address || '127.0.0.1:' + (sl.port || 4567))) + row('Projects', esc(sl.projects_root || '—')) + row('Desired state', esc(sl.desired || 'stopped')) + actions(...(sl.owned && ['ready','unhealthy'].includes(sl.state) ? [btn('Stop service', 'storylightStop'), btn('Restart service', 'storylightRestart')] : sl.state === 'stopped' ? [btn('Start service', 'storylightStart', true)] : [])))
+        body = sec('Service status', row('Status', serviceBadge(sl.state === 'ready' && !sl.owned ? 'external' : sl.state) + serviceReason(sl)) + row('Last run', serviceTime(sl.last_started, 'Not recorded')) + row('Listener', esc(sl.owner || '—') + ' ' + esc(sl.pid || '')) + row('Address', esc(sl.address || '127.0.0.1:' + (sl.port || 4567))) + (sl.reason ? '' : row('Projects', esc(sl.projects_root || '—'))) + row('Desired state', esc(sl.desired || 'stopped')) + actions(...(sl.owned && ['ready','unhealthy'].includes(sl.state) ? [btn('Stop service', 'storylightStop'), btn('Restart service', 'storylightRestart')] : sl.state === 'stopped' ? [btn('Start service', 'storylightStart', true)] : [])))
     } else if (page === 'services' && id === 'comfyui') {
         const service = serviceStatusItems().find(item => item.id === id);
         title = service.name;
         body = sec('Image Generation service', serviceRows([service]) +
             row('API', '<a href="http://127.0.0.1:8188/" target="_blank" rel="noopener">Open ComfyUI</a>') +
-            row('Runtime', '<code>' + esc(service.workspace || '—') + '</code>'));
+            (service.reason ? '' : row('Runtime', '<code>' + esc(service.workspace || '—') + '</code>')));
     } else if (page === 'services' && (state.managed_services || []).some(item => item.id === id)) {
         const service = state.managed_services.find(item => item.id === id);
         title = id;
-        body = sec('Managed service', row('Status', serviceBadge(service.state)) + row('Last run', serviceTime(service.last_started, 'Not recorded')) + row('Version', 'v' + esc(service.version)) + row('Listener', esc(service.owner || '—') + ' ' + esc(service.pid || '')) + row('Address', esc(service.address || '127.0.0.1:' + service.port)) + row('Workspace', '<code>' + esc(service.workspace) + '</code>') + actions(...(['ready','unhealthy'].includes(service.state) ? [btn('Stop service', 'managedStop'),btn('Restart service', 'managedRestart')] : service.state === 'stopped' || service.state === 'failed' ? [btn('Start service', 'managedStart', true)] : []),...(service.workflow?.mode==='graph'?[btn('Run service workflow','serviceWorkflowRun')]:[])) + (service.versions.length > 1 ? '<label>Restore prior version<select id="serviceVersion">' + service.versions.filter(v=>v!==service.version).map(v=>'<option>'+esc(v)+'</option>').join('') + '</select></label>' + btn('Roll back', 'managedRollback') : '')) + sec('Definition spec',specForm('managedSpec',service.spec,true)+'<details><summary>Generated Markdown</summary><pre>'+esc(service.spec?.markdown||'')+'</pre></details>') + sec('Operator workflow',workflowEditor(service.workflow,'managed:'+id)+actions(btn('Save as new service version','managedDefinitionSave'))) + sec('Workflow input',input('Input · JSON','workflowInput','{}',true));
+        const controls = [];
+        if (service.owned && ['ready', 'unhealthy'].includes(service.state)) {
+            controls.push(btn('Stop service', 'managedStop'));
+            if (service.can_launch !== false) controls.push(btn('Restart service', 'managedRestart'));
+        } else if (service.can_launch !== false && ['stopped', 'failed'].includes(service.state)) {
+            controls.push(btn('Start service', 'managedStart', true));
+        }
+        body = sec('Managed service', row('Status', serviceBadge(service.state) + serviceReason(service)) + row('Last run', serviceTime(service.last_started, 'Not recorded')) + row('Version', 'v' + esc(service.version)) + row('Listener', esc(service.owner || '—') + ' ' + esc(service.pid || '')) + row('Address', esc(service.address || '127.0.0.1:' + service.port)) + (service.reason ? '' : row('Workspace', '<code>' + esc(service.workspace) + '</code>')) + actions(...controls,...(service.workflow?.mode==='graph'?[btn('Run service workflow','serviceWorkflowRun')]:[])) + (service.versions.length > 1 ? '<label>Restore prior version<select id="serviceVersion">' + service.versions.filter(v=>v!==service.version).map(v=>'<option>'+esc(v)+'</option>').join('') + '</select></label>' + btn('Roll back', 'managedRollback') : '')) + sec('Definition spec',specForm('managedSpec',service.spec,true)+'<details><summary>Generated Markdown</summary><pre>'+esc(service.spec?.markdown||'')+'</pre></details>') + sec('Operator workflow',workflowEditor(service.workflow,'managed:'+id)+actions(btn('Save as new service version','managedDefinitionSave'))) + sec('Workflow input',input('Input · JSON','workflowInput','{}',true));
     } else if (page === 'apps' || (page === 'services' && ['xcode', 'vscode'].includes(id))) {
         const apps = state.applications.filter(app => app.id !== 'opencode');
         const app = apps.find(item => item.id === id);
         if (app) {
             title = app.name;
-            body = sec('Application status', row('Status', badge(app.state)) +
-                row('Process IDs', esc(app.pids.join(', ') || '—')) + row('Application', esc(app.path)));
+            body = sec('Application status', row('Status', app.reason ? serviceBadge(app.state) + serviceReason(app) : badge(app.state)) +
+                row('Process IDs', esc(app.pids.join(', ') || '—')) + (app.reason ? '' : row('Application', esc(app.path))));
         } else {
             body = sec('Detected applications', apps.map(item =>
-                row(link('apps/' + item.id, item.name), badge(item.state))).join(''));
+                row(link('apps/' + item.id, item.name), item.reason ? serviceBadge(item.state) + serviceReason(item) : badge(item.state))).join(''));
         }
     } else if (page === 'services') {
         title = runtimeName(s.runtime);
-        body = sec('Service controls', row('<code>' + esc(s.address || '127.0.0.1:18080') + '</code>', serviceBadge(s.state === 'ready' && s.ownership === 'reused' ? 'external' : s.state)) + row('Listener', esc(s.owner || '—') + ' ' + esc(s.pid || '')) + row('Model', esc(s.model || s.selected)) + row('Ownership', esc(s.ownership || '—')) + row('Desired state', esc(s.desired)) + row('Last run', serviceTime(s.last_started ?? (s.ownership === 'managed' ? s.started : null), 'Not recorded')) + row('Last exit', esc(s.last_exit ?? '—')) +
+        body = sec('Service controls', row('<code>' + esc(s.address || '127.0.0.1:18080') + '</code>', serviceBadge(s.state === 'ready' && s.ownership === 'reused' ? 'external' : s.state) + serviceReason(s)) + row('Listener', esc(s.owner || '—') + ' ' + esc(s.pid || '')) + row('Model', esc(s.model || s.selected)) + row('Ownership', esc(s.ownership || '—')) + row('Desired state', esc(s.desired)) + row('Last run', serviceTime(s.last_started ?? (s.ownership === 'managed' ? s.started : null), 'Not recorded')) + row('Last exit', esc(s.last_exit ?? '—')) +
             row('Active context',s.active_context ? esc(s.active_context.toLocaleString())+' tokens' : 'Unavailable')+
             '<label>Context size for next launch (tokens)<input id="context" type="number" step="1" min="1" max="2147483647" value="'+esc(s.context_size)+'"></label>'+actions(btn('Save context size','settings'))+
             '<label>Model to start<select id="model">' + state.models.filter(m => m.available && (m.runtime || 'ki') === (s.runtime || 'ki')).map(m => '<option ' + (m.id === s.selected ? 'selected' : '') + '>' + esc(m.id) + '</option>').join('') + '</select></label>' +
             actions(...(['stopped', 'failed'].includes(s.state) ? [btn('Start service', 'start', true)] : []), ...(s.ownership === 'managed' ? [btn('Stop', 'stop'), btn('Restart', 'restart')] : []), ...(s.state === 'external' ? [btn('Reuse endpoint', 'reuse', true), btn('Take over', 'takeover')] : [])) +
-            check('Start at login', 'auto', s.auto)) + endpoint() + sec('Recent service output', '<pre>' + esc((await api('log')).log || 'No KI-managed output yet.') + '</pre>');
+            (s.state === 'unavailable' ? '' : check('Start at login', 'auto', s.auto))) + endpoint() + sec('Recent service output', '<pre>' + esc((await api('log')).log || 'No KI-managed output yet.') + '</pre>');
     } else if (page === 'serviceBuilder') {
         const candidates = await api('service-builder/candidates');
         if (seq !== generation) return;
