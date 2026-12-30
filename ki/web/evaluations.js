@@ -136,7 +136,12 @@ function evaluationWorkspace(root, snapshot, report, requested) {
     }
     root.innerHTML = `<div class="ev" id="ev-root"><div class="ev-head"><div><small>MODEL LAB　/　<span id="ev-version"></span></small>
         <h1>Evaluations</h1></div><a href="#inference">Inference ↗</a></div>
-        <div id="ev-suite" class="ev-choices" role="group" aria-label="Benchmark">
+        <div class="ki-bar ev-switch"><div class="ki-views" aria-label="Evaluation views">
+        <button data-view="compare" aria-pressed="true">Compare</button>
+        <button data-view="plan" aria-pressed="false">Plan trials</button>
+        <button data-view="history" aria-pressed="false">History</button></div>
+        <small id="ev-summary"></small></div>
+        <div id="ev-setup"><div id="ev-suite" class="ev-choices" role="group" aria-label="Benchmark">
             <div><b>Benchmark</b>${suiteButtons(false)}</div>
             ${cohorts.some(c=>c.archive)?'<div class="ev-archives"><b>Archive</b>'+suiteButtons(true)+'</div>':''}
         </div>
@@ -153,14 +158,15 @@ function evaluationWorkspace(root, snapshot, report, requested) {
         ${select('sampling','Sampling · top P 0.95',Object.keys(presets),id=>presets[id])}
         ${select('track','Track',report.tracks)}
         ${select('mode','Scoring',['Automated','Combined'])}</div>
-        <p id="ev-explanation"></p>
+        <p id="ev-explanation"></p></div>
+        <div id="ev-comparison">
         <div class="ev-stage"><article id="ev-card"></article><section><div class="ev-head"><h2>Configuration scores</h2>
         <button id="ev-pin">Pin baseline</button></div>
         <label>Tested settings<select id="ev-tested"></select></label><div id="ev-trials"></div><p id="ev-base"></p><div id="ev-table"></div>
         <p id="ev-best"></p><small>N/A means no comparable score. Select any cell to preview it. Each cell averages completed trials at the selected output cap.</small></section></div>
         <section><h2>Compare models at selected settings</h2><div id="ev-ranks"></div>
         <details><summary>Role recommendations</summary><small>Based on skill scores at the selected settings. Requires three passing qualification runs in the same scoring mode.</small><div id="ev-roles"></div></details></section>
-        <section><div class="ev-head"><h2>Run Budget analysis</h2><span id="ev-estimate"></span></div>
+        </div><section id="ev-plan" hidden><div class="ev-head"><h2>Run Budget analysis</h2><span id="ev-estimate"></span></div>
         <details><summary>Benchmark and scoring</summary><p id="ev-brief"></p>
         <p id="ev-process"></p>
         <p>Automated scores use two parts deterministic checks to one part Astra. Human grades change the weights to 60%, 30% and 10%. Disqualified submissions score zero.</p>
@@ -172,9 +178,18 @@ function evaluationWorkspace(root, snapshot, report, requested) {
         <label><input type="checkbox" id="ev-ac"> Start trials only on AC power</label>
         <label><input type="checkbox" id="ev-consent"> Send synthetic submissions and checks to GPT-6.3 Astra · medium via Codex for independent review. Usage may be billed.</label>
         <div class="actions"><button class="primary" id="ev-queue">Queue evaluation</button><span id="ev-message" role="status"></span></div></section>
-        <section><div class="ev-head"><h2>Queue and history</h2><button id="ev-pause"></button></div>
+        <section id="ev-log" hidden><div class="ev-head"><h2>Queue and history</h2><button id="ev-pause"></button></div>
         <div id="ev-history"></div></section><section id="ev-details" hidden></section></div>`;
     const page=$('ev-root');
+    function setView(view) {
+        for (const button of page.querySelectorAll('[data-view]'))
+            button.setAttribute('aria-pressed',String(button.dataset.view===view));
+        $('ev-setup').hidden=view==='history';
+        $('ev-comparison').hidden=view!=='compare';
+        $('ev-plan').hidden=view!=='plan';
+        $('ev-log').hidden=view!=='history';
+        $('ev-details').hidden=true;
+    }
     const modelButtons=new Map();
     function filterModels() {
         let visible=0;
@@ -278,6 +293,11 @@ function evaluationWorkspace(root, snapshot, report, requested) {
         if(val('ev-track')==='development')$('ev-explanation').textContent+=' Development scores are provisional.';
         const index=models.indexOf(model);
         const base=baseline && stats(baseline);
+        $('ev-summary').textContent=short(c.model)+' · '+k(c.context)+' · '+val('ev-track')+
+            ' · '+val('ev-mode')+' · '+(s.n ? points(s.score)+' pts' : 'Unmeasured')+
+            (baseline ? ' · Baseline '+points(base.score) : '');
+        page.querySelector('a[href^="#inference"]').href=model.available ?
+            '#inference?'+new URLSearchParams({model:c.model}) : '#inference';
         const hue=[162,258,22,201,329][index%5];
         const art=Array.from({length:16},(_,i)=>`<ellipse cx="150" cy="75" rx="${49+i*3}" ry="${16+i}" transform="rotate(${i*(7+index*2)} 150 75)"/>`).join('');
         $('ev-card').style.setProperty('--h',hue);
@@ -321,7 +341,8 @@ function evaluationWorkspace(root, snapshot, report, requested) {
         const unsupported=c.model.includes('coder-next') && !['off','default'].includes(c.effort);
         const reason=archived?'Archived harness · choose a current suite to run.':invalid?'Thinking must leave room for output.':!report.available?'Codex CLI missing.':
             val('ev-scope')==='Selected model' && (!model.available||!model.installed||unsupported)?'Configuration unavailable.':'';
-        $('ev-estimate').textContent=reason||label(c);
+        $('ev-estimate').textContent=reason || label(c)+' · '+val('ev-repeat')+' per setting';
+        $('ev-plan').querySelector('h2').textContent=v2?'Plan KI Benchmark trials':'Run Budget analysis';
         $('ev-queue').disabled=!!reason || !$('ev-consent').checked;
     }
     function history() {
@@ -348,6 +369,7 @@ function evaluationWorkspace(root, snapshot, report, requested) {
     }
     page.onchange=e=>{
         if(e.target.id==='ev-search')return;
+        if (e.target.id!=='ev-consent' && e.target.id!=='ev-ac') $('ev-consent').checked=false;
         if(['ev-track','ev-mode'].includes(e.target.id)){
             baseline=null;
             if(!stats(config()).n) useRun(recent().find(r=>r.config.model===modelId));
@@ -359,6 +381,8 @@ function evaluationWorkspace(root, snapshot, report, requested) {
         const b=event.target.closest('button');
         if(!b || b.disabled)return;
         const d=b.dataset;
+        if (d.view) { setView(d.view); return; }
+        if (d.model || d.compare || d.context || d.suite!==undefined) $('ev-consent').checked=false;
         if(d.suite!==undefined){
             suiteIndex=+d.suite;
             baseline=null;
@@ -447,6 +471,7 @@ function evaluationWorkspace(root, snapshot, report, requested) {
                     if(!confirm('Queue '+trialsLabel(count)+' with up to '+count*6+' independent Codex reviews?'))return;
                 }
                 const result=await api('evaluations/queue',data);
+                $('ev-consent').checked=false;
                 $('ev-message').textContent=result.queued+' queued'+(result.skipped.length?' · Skipped '+result.skipped.join(', '):'');
             }else if(b.id==='ev-pause')await api('evaluations/'+(report.paused?'resume':'pause'),{});
             else if(d.cancel)await api('evaluations/cancel',{id:d.cancel});

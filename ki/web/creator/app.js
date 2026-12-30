@@ -1222,15 +1222,21 @@ async function navigate() {
             [model.id, model.id + (model.available ? '' : ' · unavailable')])];
         const stageRows = Object.entries(settings.stages).map(([key, label]) => {
             const assigned = settings.assignments[key];
-            return section(label, select('Model', 'creator-model-' + key, choices, assigned?.model || '') +
-                field('Context tokens', 'creator-context-' + key, assigned?.context || 65536));
+            return '<div class="assignment" data-stage="'+key+'"><strong>'+esc(label)+'</strong>'+
+                select('Model','creator-model-'+key,choices,assigned?.model || '')+
+                field('Context tokens','creator-context-'+key,assigned?.context || 65536)+
+                '<small id="assignment-'+key+'"></small></div>';
         }).join('');
-        $('app').innerHTML = '<div class="home"><p id="error" role="alert" hidden></p><h1>Creator models</h1>' +
+        $('app').innerHTML = '<div class="home assignments"><p id="error" role="alert" hidden></p><small class="ki-kicker">Creator</small><h1>Model assignments</h1>' +
             '<p>New runs use these assignments. KI loads the stage model when it reaches the front of the inference queue.</p>' +
             (settings.active.model ? entry('Active in KI', settings.active.model +
                 (settings.active.context ? ' · ' + settings.active.context + ' tokens' : '')) : '') +
-            stageRows + actions(action('Save model assignments', 'save-creator-models', true)) +
+            stageRows + '<p id="assignment-status" role="status"></p>' +
+            actions(action('Save model assignments', 'save-creator-models', true),action('Discard changes','reset-assignments'),
+                '<a href="/#models">Model inventory →</a>') +
             '<p id="model-save-status" role="status"></p></div>';
+        document.querySelector('.assignments').oninput=()=>{ $('model-save-status').textContent=''; assignmentSummary(); };
+        assignmentSummary();
         return;
     }
     if (id === 'catalog') {
@@ -1314,7 +1320,24 @@ function showContractResult(report) {
     result.textContent = report.ok ? 'Build contract passed validation.' : report.issue;
 }
 
+function assignmentSummary() {
+    const changed=[];
+    for (const [key,label] of Object.entries(modelSettings.stages)) {
+        const before=modelSettings.assignments[key];
+        const model=$('creator-model-'+key).value;
+        const tokens=$('creator-context-'+key);
+        tokens.disabled=!model;
+        const dirty=model!==(before?.model || '') || (model && Number(tokens.value)!==before?.context);
+        if (dirty) changed.push(label);
+        const file=modelSettings.models.find(m=>m.id===model);
+        $('assignment-'+key).innerHTML=(!model ? 'Follows KI' : file?.available ?
+            '<a href="/#evaluations/'+encodeURIComponent(model)+'">Evaluations →</a>' : 'Unavailable')+
+            (dirty ? ' · Changed' : '');
+    }
+    $('assignment-status').textContent=changed.length?'Unsaved · '+changed.join(', '):'No pending changes';
+}
 async function handle(command) {
+    if (command==='reset-assignments') return navigate();
     if ($('error')) $('error').hidden = true;
     if (command === 'create') {
         const title = $('new-project').value;
@@ -1348,6 +1371,7 @@ async function handle(command) {
             if (model) assignments[stage] = {model, context:Number($('creator-context-' + stage).value)};
         }
         modelSettings = await api('models', {assignments});
+        assignmentSummary();
         $('model-save-status').textContent = 'Saved for new Creator work.';
         return;
     }

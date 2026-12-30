@@ -97,3 +97,44 @@ function appDirectory(apps) {
         (app.pids.length ? '<p>Process IDs · ' + esc(app.pids.join(', ')) + '</p>' : '') +
         link('apps/'+app.id,'Application status →') + '</details>').join(''));
 }
+
+function modelActions(model) {
+    const preview=model.available ? link('inference?'+new URLSearchParams({model:model.id}),'Preview in Inference') :
+        link('models?'+new URLSearchParams({relink:model.id}),'Relink file');
+    return actions(preview, link('evaluations/'+model.id,'Evaluations →'));
+}
+function inventoryPage() {
+    const params=routeOptions();
+    const repair=state.models.find(m=>m.id===params.get('relink'));
+    return '<div class="ki-bar inventory-search">'+input('Search models and runtimes','inventory-query',params.get('q') || '')+
+        '<label>Show<select id="inventory-state">'+['All','Available','Missing','Serving'].map(choice=>
+            '<option '+(params.get('show')===choice?'selected':'')+'>'+choice+'</option>').join('')+'</select></label></div>'+
+        '<details class="ki-device" '+(repair?'open':'')+'><summary>Register or relink a model</summary>'+
+        input('Model ID','artifactId',repair?.id)+input('GGUF path under /Users/Shared/Models','artifactPath')+
+        btn('Verify and register','register',true)+'</details><div id="inventory"></div>';
+}
+function wireInventory() {
+    const query=$('inventory-query'), filter=$('inventory-state');
+    function draw() {
+        const params=routeOptions();
+        if (query.value) params.set('q',query.value); else params.delete('q');
+        if (filter.value!=='All') params.set('show',filter.value); else params.delete('show');
+        history.replaceState(history.state,'','#models'+(params.size?'?'+params:''));
+        const rows=[];
+        for (const m of state.models) {
+            const runtime=runtimeName(m.runtime);
+            const serving=state.service.state==='ready' && state.service.model===m.id;
+            const status=m.available ? 'Available' : 'Missing';
+            if (!evaluationSearch(query.value,m.id+' '+runtime)) continue;
+            if (filter.value!=='All' && !(filter.value==='Serving'?serving:filter.value===status)) continue;
+            rows.push({runtime,html:'<section><div class="ki-bar"><span class="ki-kicker">'+esc(runtime)+'</span>'+
+                badge(status)+(serving ? badge('Running') : '')+'</div><h2>'+link('models/'+m.id,m.id)+'</h2>'+
+                '<small>'+(!m.available ? 'Verify the local model file.' : !m.installed?'Runtime unavailable.':
+                    serving?'Serving requests':'Ready to preview')+'</small>'+modelActions(m)+'</section>'});
+        }
+        rows.sort((a,b)=>a.runtime.localeCompare(b.runtime));
+        $('inventory').innerHTML=rows.map(r=>r.html).join('') || empty('No matching models.');
+    }
+    query.oninput=filter.onchange=draw;
+    draw();
+}

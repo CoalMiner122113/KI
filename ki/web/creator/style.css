@@ -212,3 +212,9 @@ section.block { padding: 14px 0; border-top: 1px solid var(--line); }
 .workspace:has(.library[hidden]):has(.conversation[hidden]) {grid-template-columns:minmax(0,1fr)}
 @media(max-width:920px){.workspace:has(.conversation[hidden]){grid-template-columns:minmax(0,1fr)}}
 @media(max-width:580px){#top .hub{margin:0}.home{padding:15px}.ios-sections{position:static}}
+.assignments {max-width:1020px}
+.assignment {display:grid;grid-template-columns:minmax(160px,1fr) minmax(180px,1.5fr) minmax(100px,.65fr) minmax(100px,.65fr);align-items:center;gap:12px;margin:10px 0;padding:14px;background:var(--ki-panel);border-radius:12px;border:1px solid var(--ki-edge)}
+.assignment .field {min-width:0;margin:0;font-size:13px}
+.assignment :is(select,input){width:100%;min-width:0}
+.assignment small {color:var(--ki-dim)}
+@media(max-width:760px){.assignment{grid-template-columns:1fr 1fr}.assignment strong,.assignment small{grid-column:1/-1}}

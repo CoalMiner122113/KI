@@ -978,20 +978,21 @@ async function render() {
             if(candidate?.draft) body+=sec('Review candidate',row('Tool ID',esc(candidate.id))+'<details><summary>Source</summary><pre>'+esc(candidate.draft.code)+'</pre></details>'+actions(btn('Create unpublished draft','importcandidate',true)));
         }
     } else if (page === 'models' && !id) {
-        body = sec('Model cards', state.models.map(m => row(link('models/' + m.id, m.id), badge((runtimeName(m.runtime)) + (m.available ? ' · available' : ' · missing')))).join('')) + sec('Register or relink a model', input('Model ID', 'artifactId') + input('GGUF path under /Users/Shared/Models', 'artifactPath') + btn('Verify and register', 'register'))
+        body=inventoryPage();
+        mount=wireInventory;
     } else if (page === 'models') {
         title = id;
         const m = state.models.find(m => m.id === id);
         const card = await api('models/' + id);
         const notes = card.notes;
-        body = link('evaluations/' + id, 'View evaluation card ↗') + sec('Local artifact', '<pre>' + esc(m?.file || 'Unavailable') + '</pre>' + row('Serving endpoint', s.model === id ? link('services/llama', runtimeName(s.runtime)) : 'Idle')) + sec('Performance notes', input('Observation', 'note', '', true) + btn('Add note', 'note', true) + notes.map(n => row(esc(n.note), esc(date(n.at)))).join('')) +
-            sec('Benchmark suite', input('Suite ID', 'suiteName', 'local-smoke') + input('Cases · JSON', 'cases', pretty([{
+        body = (m ? modelActions(m) : link('models','Model inventory')) + sec('Local artifact', '<pre>' + esc(m?.file || 'Unavailable') + '</pre>' + row('Serving endpoint', s.state==='ready' && s.model === id ? link('services/llama', runtimeName(s.runtime)) : 'Idle')) + sec('Performance notes', input('Observation', 'note', '', true) + btn('Add note', 'note', true) + notes.map(n => row(esc(n.note), esc(date(n.at)))).join('')) +
+            sec('Local smoke suite', input('Suite ID', 'suiteName', 'local-smoke') + input('Cases · JSON', 'cases', pretty([{
                     name: 'Marker',
                     prompt: 'Reply exactly KI_OK',
                     contains: 'KI_OK'
                 }]), true) + actions(btn('Save suite version', 'suite')) +
                 (state.suites.length ? '<label>Suite version<select id="suite">' + state.suites.map(x => '<option>' + esc(x.id) + '/' + x.revision + '</option>').join('') + '</select></label>' + btn('Run evaluation', 'evaluate', true) : '')) +
-            sec('Evaluation history', card.evaluations.map(e => '<details><summary>' + esc(e.suite) + ' v' + e.revision + ' · ' + esc(e.state) + ' · ' + esc(date(e.at)) + '</summary><pre>' + esc(pretty({
+            sec('Local smoke history', card.evaluations.map(e => '<details><summary>' + esc(e.suite) + ' v' + e.revision + ' · ' + esc(e.state) + ' · ' + esc(date(e.at)) + '</summary><pre>' + esc(pretty({
                 settings: JSON.parse(e.settings),
                 cases: JSON.parse(e.result || '[]')
             })) + '</pre></details>').join('') || empty('No evaluations yet.'))
@@ -1298,6 +1299,6 @@ window.addEventListener('hashchange', async () => {
 kiAuth.prepare().then(render).catch(failure);
 setInterval(() => {
     const [p, id] = path();
-    if (!p || p === 'evaluations' || p === 'inference' || p === 'specs' || p === 'about' || !kiAuth.authenticated || document.hidden || document.activeElement?.matches('input,select,textarea,button,#app a') || $('app').querySelector('details[open]')) return;
+    if (!p || p === 'models' || p === 'evaluations' || p === 'inference' || p === 'specs' || p === 'about' || !kiAuth.authenticated || document.hidden || document.activeElement?.matches('input,select,textarea,button,#app a') || $('app').querySelector('details[open]')) return;
     if (p === 'runs' || (!id && !['builder', 'serviceBuilder'].includes(p))) render().catch(failure)
 }, 3500);

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from test_portable_dashboard import DashboardTests
 from ki.learning import Learning
-from ki import creator, creator_repo
+from ki import creator, creator_repo, evaluations, service
 
 
 def listener(port):
@@ -173,6 +173,44 @@ def exercise(page, fixture):
     print("UI-06 project, chat source, Markdown revision comparison, tool and iOS catalog passed")
     visit("#overview", ".ki-health")
 
+    visit("#models", "#inventory section")
+    page.locator("#inventory-query").fill("missing")
+    assert page.locator("#inventory section").count() == 1
+    page.get_by_text("Relink file", exact=True).click()
+    page.locator("#artifactId").wait_for()
+    assert page.locator("#artifactId").input_value() == "fixture-missing"
+    page.locator("#inventory-state").select_option(label="Available")
+    page.get_by_text("Preview in Inference", exact=True).click()
+    page.locator("#if-model").wait_for()
+    assert page.locator("#if-model").input_value() == "fixture-local"
+    assert fixture.hub.config("inference_profiles", {}) == {}
+    page.locator("#if-evals").click()
+    page.locator("#ev-summary").wait_for()
+    assert "fixture local" in page.locator("#ev-summary").inner_text().lower()
+    page.locator("#ev-context").select_option(index=1)
+    context = page.locator("#ev-context").input_value()
+    button("Plan trials")
+    page.locator("#ev-plan").wait_for()
+    assert not page.locator("#ev-consent").is_checked()
+    assert page.locator("#ev-queue").is_disabled()
+    button("History")
+    page.locator("#ev-history").wait_for()
+    assert not page.locator("#ev-plan").is_visible()
+    button("Compare")
+    assert page.locator("#ev-context").input_value() == context
+    assert fixture.server.evaluations.view()["runs"] == []
+    capture("evaluations")
+    narrow()
+    visit("creator/#/models", ".assignment")
+    page.locator("#creator-model-task").select_option(value="fixture-local")
+    assert "Task planning" in page.locator("#assignment-status").inner_text()
+    button("Discard changes")
+    page.get_by_text("No pending changes").wait_for()
+    assert fixture.hub.config("creator_model_assignments", {}) == {}
+    narrow()
+    print("UI-07 inventory, unsaved preview, trial tabs, consent and assignment discard passed")
+    visit("#overview", ".ki-health")
+
     button("Lock KI in this browser")
     page.locator("#kiUnlock").wait_for()
     assert not page.locator("#lock").is_visible()
@@ -184,6 +222,7 @@ def main():
           patch("ki.service_builder._listener", side_effect=listener),
           patch("ki.service_builder._health", return_value=True),
           patch("ki.service_builder._can_launch", return_value=True),
+          patch.object(service, "root", Path(home)), patch.dict(service.models, clear=True),
           patch("ki.service.output", side_effect=PermissionError("fixture")),
           patch("ki.service_storylight.output", side_effect=PermissionError("fixture")),
           sync_playwright() as pw):
@@ -199,6 +238,10 @@ def main():
             fixture.hub.managed_service_processes["beta"] = process
             fixture.hub.learning_service = None
             fixture.server.learning = Learning(fixture.hub)
+            artifact = Path(home) / "fixture.gguf"
+            artifact.write_bytes(b"GGUF")
+            service.models.update({"fixture-local": artifact, "fixture-missing": Path(home) / "absent.gguf"})
+            fixture.server.evaluations = evaluations.Pipeline(fixture.server)
             browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
             page = browser.new_page(viewport={"width": 1212, "height": 799})
             page.set_default_timeout(10000)

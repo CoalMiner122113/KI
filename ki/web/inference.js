@@ -126,7 +126,13 @@ const inferenceWorkspace = (() => {
 
     function mount(root, snapshot, profiles) {
         const initial = profiles[sessionStorage.getItem('ki-profile')] || Object.values(profiles)[0];
+        const requested = routeOptions().get('model');
+        const preview = snapshot.models.find(m=>m.id===requested && m.available);
         let profile = initial || defaults(snapshot);
+        if (preview) {
+            profile = {...defaults(snapshot), name:'Preview · '+preview.id, model:preview.id,
+                runtime:preview.runtime || 'ki', ...(preview.runtime==='unsloth'?unslothDefaults:{})};
+        } else if (requested) notice('Model unavailable. Showing the current profile.');
         let format = 'opencode';
         const discoveries = new Map();
         const runtimeDrafts = new Map();

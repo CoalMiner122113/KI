@@ -68,3 +68,8 @@
     #ev-recent small{font-size:.73rem}
     #ev-recent strong{font-size:1.25rem}
 }
+.ev-switch {position:sticky;top:0;background:var(--page);padding:10px 0;z-index:2;border-bottom:1px solid var(--line)}
+#ev-summary {flex:1 1 225px;text-align:right;overflow-wrap:anywhere}
+#ev-root [hidden] {display:none}
+.ev h1 {font-size:34px}
+@media(max-width:600px){.ev-switch{position:static}#ev-summary{text-align:left}.ev-grid{overflow:auto}}

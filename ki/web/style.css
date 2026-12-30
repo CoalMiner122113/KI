@@ -412,3 +412,10 @@ pre {white-space:pre-wrap}
     #app:has(.sx-chat) .sx-sidebar {display:none}
     #app .sx-chat {position:sticky;top:14px;width:100%;height:calc(100dvh - 166px);box-shadow:none}
 }
+.inventory-search {justify-content:flex-start;align-items:flex-end}
+.inventory-search label:first-child {flex:1 1 210px}
+.inventory-search input,.inventory-search label select {display:block;width:100%;margin:5px 0 0}
+#inventory {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr));gap:14px}
+#inventory section {margin:0;overflow-wrap:anywhere}
+#inventory h2 a {text-decoration:none}
+#inventory .actions {font-size:14px;gap:14px}
