@@ -122,7 +122,7 @@ async function changePage(id, version) {
         const doc = changeIndex.library.find(item => item.project === chat.get('project') && item.revision === chat.get('reference'));
         chat.delete('reference');
         if (doc) chat.set('library',doc.id);
-        history.replaceState(null,'',specChatURL(chat));
+        window.history.replaceState(null,'',specChatURL(chat));
     }
     if (chat) {
         id = chat.get('id') || (chat.has('library') ? 'library' : chat.has('folder') ? 'folder' : null);

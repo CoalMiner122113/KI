@@ -89,9 +89,17 @@ async function api(path, data) {
     return result;
 }
 
+function syncStatus(message) {
+    const pending = store.pending.length;
+    document.querySelector('#study-sync').textContent = !kiAuth.authenticated ? '' :
+        storageError ? 'Study storage unavailable' :
+        (pending ? pending + ' saved locally · ' : '') + message;
+}
+
 function persist(next) {
     localStorage.setItem('ki-learning-study-v1/' + library, JSON.stringify(next));
     store = next;
+    syncStatus('Syncing…');
 }
 
 function loadStudy() {
@@ -113,11 +121,12 @@ function record(pack, kind, item, value) {
     const event = {id:crypto.randomUUID().replaceAll('-', ''), course:pack.course,
         module:pack.module, revision:pack.revision, time:Date.now(), kind, item, value};
     persist({...store, pending:[...store.pending, event]});
-    void sync().catch(() => { status.textContent = 'Study saved locally. Sync will retry.'; });
+    void sync().catch(() => {}); // syncStatus reports pending events and failures.
 }
 
 function sync() {
     if (!synchronizing) synchronizing = (async () => {
+        if (storageError) throw storageError;
         let more;
         do {
             const sent = store.pending.slice(0, 50);
@@ -132,7 +141,11 @@ function sync() {
                 pending:store.pending.filter(event => !acknowledged.has(event.id))});
             more = response.more || store.pending.length > 0;
         } while (more);
-    })().finally(() => { synchronizing = null; });
+        syncStatus('Progress synced');
+    })().catch(error => {
+        syncStatus('Sync interrupted');
+        throw error;
+    }).finally(() => { synchronizing = null; });
     return synchronizing;
 }
 
@@ -145,12 +158,42 @@ function go(screen, details = {}) {
 function course(id) { return go('course', {id}); }
 
 function signIn() {
+    rendering++;
+    status.textContent = '';
+    document.querySelector('#study-sync').textContent = '';
+    document.querySelectorAll('dialog').forEach(dialog => dialog.remove());
     document.querySelector('#nav').hidden = true;
     view.replaceChildren(element('h1', 'KI Learning'),
         panel(form('KI operator key', {label:'Unlock', run:async key => {
             await kiAuth.unlock(key);
             await activate();
         }}, {type:'password'})));
+}
+
+function resumePanel() {
+    const events = studyEvents();
+    const resume = events.findLast(item => item.kind === 'resume' &&
+        courses.some(course => course.id === item.course && course.modules.some(mod => mod.module === item.module)));
+    if (!resume) return null;
+    const current = courses.find(item => item.id === resume.course);
+    const lesson = current.modules.find(item => item.module === resume.module);
+    const corrected = lesson.revision > resume.revision;
+    const deadlines = new Map(events.filter(item => item.kind === 'card').map(item =>
+        [[item.course, item.module, item.item].join('/'), item.time + reviewDays[item.value] * 86400000]));
+    let dueCount = 0;
+    for (const course of courses) for (const mod of course.modules) for (const id of mod.cards || []) {
+        if ((deadlines.get([course.id, mod.module, id].join('/')) || 0) <= Date.now()) dueCount++;
+    }
+    const next = current.modules.find(mod => mod.module > resume.module);
+    const block = panel(element('small', current.title), element('h2', lesson.title),
+        element('p', 'Last step · ' + labels[resume.item] + ' · Revision ' + resume.revision),
+        ...(corrected ? [notice('Corrected revision ' + lesson.revision + ' · ' + lesson.correction)] : []),
+        actions(button(corrected ? 'Open corrected revision' : 'Continue studying',
+            () => openModule(current.id, lesson.module, resume.item), true),
+        button(dueCount + (dueCount === 1 ? ' card due' : ' cards due'), () => go('reviews'))),
+        ...(next ? [button('Next module · ' + next.title, () => openModule(current.id, next.module))] : []));
+    block.classList.add('resume');
+    return block;
 }
 
 function libraryScreen() {
@@ -160,13 +203,16 @@ function libraryScreen() {
     )));
     cards.className = 'grid';
     const create = async topic => course((await api('new', {topic})).id);
-    const resume = studyEvents().findLast(item => item.kind === 'resume');
-    const main = [element('h1', 'What do you want to learn?'), panel(
+    const resume = resumePanel();
+    const main = [element('h1', resume ? 'Continue learning' : 'What do you want to learn?')];
+    if (resume) main.push(resume);
+    if (workspace.courses.length) main.push(element('h2', 'Your courses'), cards);
+    const questionnaire = panel(
         form('Topic', {label:'Start questionnaire', run:create}, {multiline:true, length:600}),
         button('Start with AI runtimes and training', () => create(workspace.seed))
-    )];
-    if (resume) main.push(button('Continue studying', () => openModule(resume.course, resume.module, resume.item)));
-    if (workspace.courses.length) main.push(element('h2', 'Your courses'), cards);
+    );
+    if (resume) main.push(element('details', null, element('summary', 'Start a course'), questionnaire));
+    else main.splice(1, 0, questionnaire);
     return main;
 }
 
@@ -381,10 +427,14 @@ function studyScreen() {
         return node;
     }));
     const nodes = [button('Course outline', () => course(pack.course)), element('h1', pack.title),
-        element('p', pack.objective), controls];
+        element('p', pack.objective), element('small', 'Revision ' + pack.revision), controls];
     const latest = courses?.find(course => course.id === pack.course)?.modules.find(item => item.module === pack.module);
     if (latest?.warning) nodes.push(notice('Reported error: ' + latest.warning));
-    if (latest?.revision > pack.revision) nodes.push(button('Open corrected revision', () => openModule(pack.course, pack.module, step)));
+    if (latest?.revision > pack.revision) {
+        const open = button('Open corrected revision ' + latest.revision, () => openModule(pack.course, pack.module, step));
+        open.className = 'correction';
+        nodes.push(open);
+    }
     if (pack.correction) nodes.push(notice('Correction: ' + pack.correction));
     if (step === 'lesson') {
         pack.sections.forEach((section, index) => {
@@ -423,16 +473,32 @@ async function reviewScreen() {
         api('module/' + course.id + '/' + item.module))));
     const result = packages.flatMap(pack => pack.cards.filter(card => due(pack, card) <= Date.now())
         .map(card => panel(element('p', pack.title), cardUI(pack, card, () => render()))));
-    return [element('h1', 'Review queue'), ...result.length ? result : [element('p', 'No flashcards are due.')]];
+    const resume = studyEvents().findLast(item => item.kind === 'resume' &&
+        packages.some(pack => pack.course === item.course && pack.module === item.module));
+    return [element('h1', 'Review queue'), ...(result.length ? result : [
+        element('p', 'No flashcards are due.'), actions(
+            ...(resume ? [button('Return to lesson', () => openModule(resume.course, resume.module, 'lesson'), true)] : []),
+            button('Back to courses', () => go('library')))])];
 }
 
 function deviceScreen() {
-    return [element('h1', 'iPhone setup'),
-        panel(form('Private HTTPS hostname', {label:'Save hostname', run:async host => {
-            await api('devices/host', {host}); status.textContent = 'Private hostname saved.';
-        }}, {value:workspace.deviceHost, optional:true, length:253}),
-        element('p', 'Forward only the /learning-device/v1/ routes through your private HTTPS proxy. Preserve the private hostname when forwarding.')),
-        panel(form('Device name', {label:'Create enrollment token', run:async label => {
+    const step = (title, ...children) => {
+        const node = element('section', null, element('h2', title), ...children);
+        node.className = 'ki-device';
+        return node;
+    };
+    const pairing = element('div', null,
+        step('1 · Learning host', form('Private HTTPS hostname', {label:'Save hostname', run:async host => {
+            await api('devices/host', {host});
+            await render();
+            status.textContent = 'Private hostname saved.';
+        }}, {value:workspace.deviceHost, optional:true, length:253})),
+        step('2 · Private route', element('p', workspace.deviceHost ? 'Check the proxy for ' + workspace.deviceHost + '.' :
+            'Set the private hostname before connecting the phone.'),
+            element('p', 'Forward only /learning-device/v1/ through the private HTTPS proxy. Preserve the hostname.')),
+        step('3 · Learning access', element('p', 'Read published lessons, sync study progress and report issues. This token works only in KI Learning.')),
+        step('4 · Enroll iPhone', element('p', 'The token appears once and expires in 90 days.'),
+            form('Device name', {label:'Create enrollment token', run:async label => {
             const device = await api('devices/create', {label});
             const secret = element('dialog', null, element('h2', 'iPhone enrollment token'),
                 element('p', 'Enter this token and the private HTTPS address in KI Learning on iPhone.'),
@@ -442,9 +508,12 @@ function deviceScreen() {
             document.body.append(secret);
             secret.showModal();
             await render();
-        }}, {length:100})),
+        }}, {length:100})));
+    pairing.className = 'ki-pair';
+    return [element('h1', 'KI Learning on iPhone'), pairing,
+        ...(workspace.devices.length ? [element('h2', 'Enrolled devices')] : []),
         ...workspace.devices.map(item => panel(element('h2', item.label),
-            element('p', 'Expires ' + new Date(item.expires * 1000).toLocaleDateString()),
+            element('p', (item.expires * 1000 <= Date.now() ? 'Expired ' : 'Expires ') + new Date(item.expires * 1000).toLocaleDateString()),
             button('Revoke access', async () => {
                 if (window.confirm('Revoke access for ' + item.label + '?')) {
                     await api('devices/revoke', {id:item.id}); await render();
@@ -469,17 +538,26 @@ async function render(poll = false) {
     }
     if (screen === 'course') current = await api('course/' + route.id);
     if (ticket !== rendering || !kiAuth.authenticated) return;
-    const marker = JSON.stringify({route, workspace, current, revision:selection?.pack.revision, courses});
+    const marker = JSON.stringify({route, progress:screen === 'library' ? store.cursor : null, workspace, current, revision:selection?.pack.revision, courses});
     if (poll && (marker === refreshKey || writing || ['TEXTAREA','INPUT','SELECT'].includes(document.activeElement.tagName))) return;
     if (poll && screen === 'study') {
         const latest = courses.find(course => course.id === route.id)?.modules.find(item => item.module === route.index);
-        status.textContent = latest?.warning ? 'Reported error: ' + latest.warning :
-            latest?.revision > selection.pack.revision ? 'A correction is available. Reopen the module to update.' : status.textContent;
+        if (latest?.warning) status.textContent = 'Reported error: ' + latest.warning;
+        if (latest?.revision > selection.pack.revision && !view.querySelector('.correction')) {
+            const open = button('Open corrected revision ' + latest.revision,
+                () => openModule(route.id, route.index, selection.step));
+            open.className = 'correction';
+            view.querySelector('h1').after(open);
+        }
         return;
     }
     const nodes = screen === 'library' ? libraryScreen() : screen === 'course' ? courseScreen(current) :
         screen === 'study' ? studyScreen() : screen === 'devices' ? deviceScreen() : await reviewScreen();
     if (ticket !== rendering || !kiAuth.authenticated) return;
+    const active = ['study','course'].includes(screen) ? 'library' : screen;
+    for (const id of ['library','reviews','devices']) {
+        document.getElementById(id).setAttribute('aria-current', String(id === active));
+    }
     view.replaceChildren(...nodes);
     refreshKey = marker;
 }
@@ -500,7 +578,10 @@ async function activate() {
 document.querySelector('#library').onclick = () => go('library').catch(error => { status.textContent = error.message; });
 document.querySelector('#reviews').onclick = () => go('reviews').catch(error => { status.textContent = error.message; });
 document.querySelector('#devices').onclick = () => go('devices').catch(error => { status.textContent = error.message; });
-document.querySelector('#lock').onclick = async () => { await kiAuth.lock(); signIn(); };
+document.querySelector('#lock').onclick = async () => {
+    try { await kiAuth.lock(); signIn(); }
+    catch { status.textContent = 'Unable to lock this browser. Try again.'; }
+};
 void start().catch(error => { status.textContent = error.message; });
 window.setInterval(() => {
     if (!kiAuth.authenticated || writing || route.screen === 'reviews' || route.screen === 'devices') return;

@@ -33,7 +33,8 @@ const kiAuth = {
     },
 
     async lock() {
-        await fetch('/api/v1/auth/lock', {method:'POST'});
+        const response = await fetch('/api/v1/auth/lock', {method:'POST'});
+        if (!response.ok && response.status !== 401) throw Error('Unable to lock this browser. Try again.');
         this.authenticated = false;
     }
 };

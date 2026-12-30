@@ -248,6 +248,8 @@ class Learning:
                 modules.append({k: package[k] for k in (
                     "module", "revision", "title", "objective", "minutes", "correction")}
                     | {"warning": warning, "quiz": [question["id"] for question in package["quiz"]]})
+                if not published:
+                    modules[-1]["cards"] = [card["id"] for card in package["cards"]]
             if modules or not published:
                 summary = {"id": course["id"], "title": course.get("plan", {}).get("title", course["topic"]),
                            "modules": modules}

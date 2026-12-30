@@ -419,3 +419,7 @@ pre {white-space:pre-wrap}
 #inventory section {margin:0;overflow-wrap:anywhere}
 #inventory h2 a {text-decoration:none}
 #inventory .actions {font-size:14px;gap:14px}
+.oc-scope {display:block;padding:8px 12px;overflow-wrap:anywhere;border-bottom:1px solid var(--oc-edge)}
+.oc-server,.oc-model {flex-wrap:wrap;overflow-wrap:anywhere;min-width:0}
+.oc-mode .oc-welcome.ki-device {margin:clamp(20px,7vw,96px) auto;width:min(92%,560px);padding:24px}
+.oc-welcome .row {margin-block:12px}

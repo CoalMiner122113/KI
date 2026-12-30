@@ -326,13 +326,22 @@ async function openCodePage(session, runtime) {
     const controls = !['ready','stopped','failed'].includes(service.state) ? '' :
         btn(ready ? 'Stop server' : 'Start server', ready ? 'oc/stop' : 'oc/start', !ready);
     const top = '<div class="oc-top"><a href="#services">‹ KI Services</a><h1>OpenCode</h1><ki-appearance></ki-appearance>' +
-        '<span class="oc-model">' + esc(runtime.model || 'No model online') +
-        (runtime.context ? ' · ' + esc(runtime.context.toLocaleString()) + ' tokens' : '') + '</span>' +
-        '<span class="oc-server">' + serviceBadge(service.state) + controls + '</span></div>';
+        '<a class="oc-model" href="#inference">' + esc(runtime.model || 'Choose a model in Inference') +
+        (runtime.context ? ' · ' + esc(runtime.context.toLocaleString()) + ' tokens' : '') + '</a>' +
+        '<span class="oc-server">' + serviceBadge(service.state) + controls + btn('Lock', 'lock') + '</span></div>';
     const picker = ready ? openCodePickerMarkup() : '';
-    if (!ready || !openCodeProject) return top + '<div class="oc-welcome">' +
-        '<h2>' + (ready ? 'Open a workspace' : 'OpenCode · ' + (serviceLabels[service.state] || 'Unknown')) +
-        '</h2>' + serviceReason(service) + (ready ? btn('Choose project…', 'oc/picker', true) : '') + '</div>' + picker;
+    if (!ready || !openCodeProject) {
+        const next = ready ? 'Choose a Creator project or folder to view its sessions.' :
+            service.state === 'unavailable' ? 'Check installation and access on the host, then reopen OpenCode.' :
+            service.state === 'starting' ? 'Waiting for the server. Recheck when it finishes starting.' :
+            'Start the server to browse projects and sessions.';
+        return top + '<section class="oc-welcome ki-device"><span class="ki-kicker">Workspace setup</span>' +
+            '<h2>' + (ready ? 'Open a workspace' : 'OpenCode · ' + (serviceLabels[service.state] || 'Unknown')) +
+            '</h2>' + serviceReason(service) + '<p>' + next + '</p>' +
+            row('Inference', runtime.model ? esc(runtime.model) : link('inference', 'Choose a model')) +
+            row('Agent', 'Plan · discuss changes in Specs') +
+            (ready ? btn('Choose project…', 'oc/picker', true) : btn('Recheck', 'oc/recheck')) + '</section>' + picker;
+    }
     let project;
     try {
         project = await api('chat/project?' + new URLSearchParams({project: openCodeProject, ...openCodeCreatorScope()}));
@@ -358,11 +367,15 @@ async function openCodePage(session, runtime) {
     const buildRevision = sessionStorage['kiBuildRevision:' + session];
     const skills = project.skills.map(skill =>
         '<option value="' + esc(skill.name) + '" title="' + esc(skill.description) + '">' + esc(skill.name) + '</option>').join('');
+    const ask = specChatURL(context?.project_id ? {project:context.project_id,
+        ...(context.revision ? {reference:context.revision} : {})} : {});
     const composer = '<form id="ocComposer" class="oc-composer">' +
+        '<small class="oc-scope">' + esc(project.project) +
+        (context?.revision ? ' · Creator revision ' + esc(context.revision) : '') + '</small>' +
         '<label class="oc-hidden-label" for="ocPrompt">Task for OpenCode</label><textarea id="ocPrompt" placeholder="What would you like to investigate?">' +
         esc(sessionStorage.getItem('kiOpenCodeDraft:' + session) || '') + '</textarea>' +
         '<div class="oc-composer-bar"><label>Agent <select id="ocAgent"><option value="plan">Plan</option>' +
-        '</select></label><a href="#specs/chat/">Ask KI to make a change</a>' +
+        '</select></label><a id="ocAsk" href="' + esc(ask) + '">Ask KI to make a change</a>' +
         (skills ? '<label>Skill <select id="ocSkill"><option value="">None</option>' + skills + '</select></label>' : '') +
         '<span class="oc-composer-spacer"></span><button type="button" data-act="oc/cancel" id="ocCancel" disabled>Cancel turn</button>' +
         '<button class="primary" id="ocSend" type="submit" title="⌘ or Ctrl + Enter" disabled>Run task</button></div></form>';
@@ -516,7 +529,7 @@ async function refreshOpenCode(session, seq) {
                     esc(item.permission) + '</strong><pre>' + esc(pretty({
                         patterns: item.patterns, details: item.metadata
                     })) + '</pre>' +
-                    actions(link('specs/chat/', 'Discuss in Specs'), btn('Deny', 'oc/permission/' + item.id + '/reject')) +
+                    actions('<a href="' + esc($('ocAsk').hash) + '">Discuss in Specs</a>', btn('Deny', 'oc/permission/' + item.id + '/reject')) +
                     '</div>').join('') + data.questions.map(chatQuestions).join('');
                 if (requests !== lastRequests) {
                     $('ocRequests').innerHTML = requests;
@@ -1029,6 +1042,7 @@ async function handle(a) {
         const [, serviceId, action] = a.split('/');
         return handleServiceRow(serviceId, action);
     }
+    if (a === 'oc/recheck') return render();
     if (a.startsWith('oc/')) return handleOpenCode(a.split('/'), version);
     if(a==='wfAdd'){
         syncWorkflowDom();const type=val('wfNewType'),n=editingWorkflow.nodes.length;

@@ -15,6 +15,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from test_portable_dashboard import DashboardTests
+from test_learning import LearningTests, synthetic_model
 from ki.learning import Learning
 from ki import creator, creator_repo, evaluations, service
 
@@ -52,16 +53,19 @@ def exercise(page, fixture):
     assert page.locator('[data-service="alpha"] button').count() == 0
     assert page.locator('[data-service="beta"] button').inner_text() == "Stop"
     narrow()
-    page.get_by_text("Review services →").click()
+    review = page.get_by_text("Review services →")
+    review.focus()
+    review.press("Enter")
     page.locator(".ki-inspector").wait_for()
     assert not page.locator('[data-service="beta"]').count()
     page.get_by_label("Inspect Alpha", exact=True).click()
     page.locator('.ki-inspector h2', has_text="Alpha").wait_for()
     assert "timed out" in page.locator(".ki-inspector").inner_text()
-    page.get_by_text("View details →").click()
+    page.get_by_text("View details →").press("Enter")
     page.get_by_text("Managed service", exact=True).wait_for()
     page.go_back()
     page.locator('.ki-inspector h2', has_text="Alpha").wait_for()
+    assert page.get_by_text("View details →").evaluate("a => a === document.activeElement")
     narrow()
     visit("#apps", ".ki-device")
     page.locator("summary").first.click()
@@ -211,9 +215,101 @@ def exercise(page, fixture):
     print("UI-07 inventory, unsaved preview, trial tabs, consent and assignment discard passed")
     visit("#overview", ".ki-health")
 
+    visit("#services/opencode", ".oc-welcome")
+    assert "not installed" in page.locator(".oc-welcome").inner_text()
+    assert not page.locator('[data-act="oc/start"],[data-act="oc/stop"]').count()
+    button("Recheck")
+    narrow()
+    capture("opencode")
+
+    # Exercise the connected UI without starting an agent or contacting a model.
+    def chat(route):
+        body = {
+            "status": {"opencode": {"state": "ready"}, "model": "fixture-local"},
+            "project": {"project": "/fixture/example", "sessions": [{"title": "Inspection", "id": "test"}],
+                        "skills": [], "creator_context": {"project_id": fixture.project,
+                        "project": "Example", "revision": "synthetic-rev"}},
+            "session": {"messages": [], "questions": [], "session": {"title": "Inspection"},
+                        "status": {"type": "idle"}, "permissions": [
+                            {"permission": "edit", "patterns": ["example.txt"], "id": "request"}]},
+            "diff": [], "events": {}
+        }
+        route.fulfill(json=body[route.request.url.split("?")[0].split("/")[-1]])
+
+    page.route("**/api/v1/chat/**", chat)
+    page.evaluate("sessionStorage.kiOpenCodeProject = '/fixture/example'")
+    page.reload()
+    visit("#services/opencode/test", "#ocRequests .oc-request")
+    assert "example.txt" in page.locator("#ocRequests").inner_text()
+    assert page.locator("#ocRequests button").all_inner_texts() == ["Deny"]
+    page.locator("#ocPrompt").fill("Synthetic draft")
+    ask = page.locator("#ocAsk").get_attribute("href")
+    assert fixture.project in ask and "synthetic-rev" in ask and "example" not in ask
+    page.locator("#ocAsk").click()
+    page.locator(".sx-chat").wait_for()
+    page.go_back()
+    page.locator("#ocPrompt").wait_for()
+    assert page.locator("#ocPrompt").input_value() == "Synthetic draft"
+    narrow()
+    visit("learning/", "#view h1")
+    page.unroute("**/api/v1/chat/**")
+    page.get_by_text("What do you want to learn?").wait_for()
+    button("Review queue")
+    page.get_by_text("No flashcards are due.").wait_for()
+    course = LearningTests()
+    course.learning = fixture.server.learning
+    identifier = course.intake()
+    course.drain()
+    assert "cards" not in course.learning.courses(True)[0]["modules"][0]
+    button("Back to courses")
+    button("Open course")
+    page.get_by_role("button", name="Study module").first.click()
+    page.get_by_text("Prompt processing", exact=True).wait_for()
+    page.get_by_text("Progress synced").wait_for()
+    page.route("**/api/v1/learning/sync", lambda route: route.abort())
+    button("History")
+    page.get_by_text("No quiz attempts yet.").wait_for()
+    page.get_by_text("1 saved locally · Sync interrupted").wait_for()
+    button("Courses")
+    page.get_by_text("Last step · History · Revision 1").wait_for()
+    capture("learning")
+    narrow()
+    page.unroute("**/api/v1/learning/sync")
+    button("Continue studying")
+    page.get_by_text("Progress synced").wait_for()
+    page.get_by_text("No quiz attempts yet.").wait_for()
+    course.learning.study("POST", "sync", {"after": 0, "events": [
+        dict(course=identifier, module=0, revision=1, id=secrets.token_hex(16),
+             time=1700000000000, kind="issue", item="lesson", value="Clarify this lesson.")]})
+    course.drain()
+    button("Courses")
+    page.get_by_text("Corrected revision 2", exact=False).first.wait_for()
+    button("Open corrected revision")
+    page.get_by_text("Revision 2", exact=True).wait_for()
+    button("iPhone setup")
+    page.get_by_text("KI Learning on iPhone").wait_for()
+    assert "/learning-device/v1/" in page.locator(".ki-pair").inner_text()
+    assert not page.locator("dialog").count()
+    assert not fixture.hub.rows("SELECT id FROM learning_devices")
+    narrow()
+    visit("creator/#/companion", "#companion-host")
+    assert "Start KI with its device listener" in page.locator(".ki-pair").inner_text()
+    assert not page.locator("#companion-label,.device-token").count()
+    capture("pairing")
+    narrow()
+    print("UI-08 agent readiness, scoped draft, pending sync, correction and pairing boundaries passed")
+    visit("#overview", ".ki-health")
+
+    page.route("**/api/v1/auth/lock", lambda route: route.fulfill(status=503), times=1)
+    button("Lock KI in this browser")
+    page.get_by_text("Unable to lock this browser. Try again.").wait_for()
+    assert page.locator(".ki-health").is_visible()
     button("Lock KI in this browser")
     page.locator("#kiUnlock").wait_for()
     assert not page.locator("#lock").is_visible()
+    page.reload()
+    page.locator("#kiUnlock").wait_for()
+    print("Lock failure, explicit retry and session invalidation passed")
 
 
 def main():
@@ -237,14 +333,15 @@ def main():
             process.poll.return_value = None
             fixture.hub.managed_service_processes["beta"] = process
             fixture.hub.learning_service = None
-            fixture.server.learning = Learning(fixture.hub)
+            fixture.server.learning = Learning(fixture.hub, synthetic_model)
             artifact = Path(home) / "fixture.gguf"
             artifact.write_bytes(b"GGUF")
             service.models.update({"fixture-local": artifact, "fixture-missing": Path(home) / "absent.gguf"})
             fixture.server.evaluations = evaluations.Pipeline(fixture.server)
             browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
             page = browser.new_page(viewport={"width": 1212, "height": 799})
-            page.set_default_timeout(10000)
+            page.emulate_media(reduced_motion="reduce")
+            page.set_default_timeout(12000)
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             exercise(page, fixture)

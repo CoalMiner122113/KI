@@ -19,6 +19,7 @@ async function handoff() {
     const key = 'ki-learning-study-v1/' + library;
     let study = JSON.parse(localStorage.getItem(key));
     while (study?.pending?.length) {
+        statusElement.textContent = 'Syncing saved activity · ' + study.pending.length + ' remaining';
         const batch = study.pending.slice(0, 50);
         await post('sync', {library, after:study.cursor, events:batch});
         const acknowledged = new Set(batch.map(event => event.id));
@@ -26,6 +27,7 @@ async function handoff() {
         study.pending = study.pending.filter(event => !acknowledged.has(event.id));
         localStorage.setItem(key, JSON.stringify(study));
     }
+    statusElement.textContent = 'Opening KI Learning…';
     const destination = await post('open', {});
     location.replace(destination.url);
 }

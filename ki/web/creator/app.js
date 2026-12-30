@@ -1149,15 +1149,22 @@ function showCompanion(settings, token) {
     }).join('');
     $('app').innerHTML = '<div class="home"><h1>Creator on iPhone</h1><p>Connect with the Mac’s private KI address and a device token.</p>' +
         '<p id="error" class="error" role="alert" hidden></p>' +
+        '<div class="ki-pair"><section class="ki-device"><h2>1 · Mac host</h2>' +
         field('Mac Tailscale hostname', 'companion-host', settings.host) + actions(action('Save hostname', 'companion-host')) +
-        (settings.port ? '<p>Private device route <code>/ki-device/v1/</code> · Loopback port ' + esc(settings.port) + '</p>' :
+        '</section><section class="ki-device"><h2>2 · Private route</h2>' +
+        (settings.port ? '<p>Loopback port ' + esc(settings.port) + ' · Check that the private proxy forwards <code>/ki-device/v1/</code>.</p>' :
             '<p>Start KI with its device listener to enroll an iPhone.</p>') +
+        '</section><section class="ki-device"><h2>3 · Creator access</h2>' +
+        '<p>Read and give feedback lets a reviewer suggest changes. Author and approve also allows editing and approving spec execution.</p>' +
+        '</section><section class="ki-device"><h2>4 · Enroll iPhone</h2>' +
         (settings.host && settings.port ? field('Device name', 'companion-label') +
             '<label>Device access <select id="companion-scope"><option value="creator">Read and give feedback</option>' +
             '<option value="creator-author">Author and approve spec execution</option></select></label>' +
-            actions(action('Create device token', 'companion-enroll', true)) : '') +
-        (token ? '<p role="status">Copy this token now. It is shown once.</p><code class="device-token">' + esc(token) +
+            actions(action('Create device token', 'companion-enroll', true)) :
+            '<p>Enrollment requires a saved hostname and a running device listener.</p>') +
+        (token ? '<p role="status">Copy this Creator token now. It is shown once.</p><code class="device-token">' + esc(token) +
             '</code><p>On iPhone, enter <code>https://' + esc(settings.host) + '</code> and this token.</p>' : '') +
+        '</section></div>' +
         (devices ? section('Enrolled devices', devices) : '') + '</div>';
 }
 
