@@ -395,3 +395,20 @@ pre {white-space:pre-wrap}
 #payload button {font-size:13px}
 #published .ki-kicker {display:block;margin-bottom:6px}
 @media(max-width:940px){.ki-columns{grid-template-columns:minmax(0,1fr)}}
+.sx-heading .ki-bar {margin:0}
+.sx-heading a {font-weight:600;padding:7px 12px;text-decoration:none;border-radius:9px;background:var(--ki-soft)}
+.sx-heading a:last-child {color:var(--page);background:var(--green)}
+.sx-path {overflow-wrap:anywhere}
+#comparison {margin:14px 0}
+#comparison-text>div {grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
+#comparison-text h3 {margin:0}
+#comparison-text pre {border-left:3px solid #dd955f}
+#comparison-text div+div pre {border-color:#61a882}
+#app .sx-chat {padding:0}
+@media(min-width:1060px) {
+    #app:has(.sx-chat) {display:grid;grid-template-columns:minmax(0,1fr) minmax(370px,39%);gap:16px}
+    #app:has(.sx-chat) .sx-heading {grid-column:1/-1;margin:0}
+    #app:has(.sx-chat) .sx-layout {grid-template-columns:minmax(0,1fr);align-content:start}
+    #app:has(.sx-chat) .sx-sidebar {display:none}
+    #app .sx-chat {position:sticky;top:14px;width:100%;height:calc(100dvh - 166px);box-shadow:none}
+}

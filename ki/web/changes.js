@@ -1,6 +1,9 @@
 'use strict';
 
 let changeIndex;
+// Kept only in this unlocked document. Include the original revision so an
+// intervening save still triggers the server's optimistic concurrency check.
+const unsavedSpecs = new Map();
 
 const expandedSpecs = new Map();
 let specQuery = '';
@@ -68,7 +71,7 @@ function specChatURL(options) {
     return '#specs/chat/' + new URLSearchParams(options);
 }
 
-function specWorkspace(tree, selected, content, chat, revision) {
+function specWorkspace(tree, selected, content, chat, revision, editing) {
     const crumbs = [];
     for (let node = selected?.item ? selected.parent : selected; node; node = node.parent)
         crumbs.unshift(link(specFolderURL(node), node.title));
@@ -88,8 +91,13 @@ function specWorkspace(tree, selected, content, chat, revision) {
         panel = '<section class="sx-chat" aria-label="Specs chat"><div class="sx-chat-header"><strong>Specs chat</strong>' +
             '<a href="' + esc(close) + '" aria-label="Close chat">Close</a></div><iframe title="Chat with KI" src="' + esc(src) + '"></iframe></section>';
     }
-    return '<div class="sx-heading"><h1>Specs</h1><a href="#specs/write/' +
-        new URLSearchParams(owner ? {project:owner} : {}) + '">New spec</a></div>' +
+    const source = selected?.item;
+    const scope = source?.kind ? {library:source.id, project:owner} :
+        source ? {id:source.id, revision:revision || source.revision} : {folder:selected?.key || '', ...(owner ? {project:owner} : {})};
+    const ask = !chat && !editing ? '<a href="'+esc(specChatURL(scope))+'">Ask KI</a>' : '';
+    return '<div class="sx-heading"><h1>Specs</h1><div class="ki-bar">'+ask+
+        '<a href="#specs/write/' +
+        new URLSearchParams(owner ? {project:owner} : {}) + '">New spec</a></div></div>' +
         '<div class="sx-layout"><div class="sx-sidebar"><h2>Explorer</h2>' +
         '<input type="search" id="changeSearch" aria-label="Find specs" placeholder="Find a file…" value="' +
         esc(specQuery) + '"><div id="sx-tree" aria-label="Spec folders">' + specExplorer(tree, selected) +
@@ -126,14 +134,16 @@ async function changePage(id, version) {
         tree.files.get(id === 'library' ? decodeURIComponent(version || '') : id) || tree.root;
     activeSpecTree = tree;
     selectedSpecNode = selected;
-    const pane = content => specWorkspace(tree, selected, content, chat, version);
+    const pane = content => specWorkspace(tree, selected, content, chat, version, id==='write'||id==='new');
     const close = link(specFolderURL(selected?.parent || tree.root), 'Close preview');
     if (id === 'write' || id === 'new') {
         const params = new URLSearchParams(version || '');
         const doc = params.has('change') ? await api('changes/' + encodeURIComponent(params.get('change'))) :
             params.has('library') ? await api('changes/library/' + encodeURIComponent(params.get('library'))) : null;
         const source = doc?.id?.startsWith('chg-') ? doc : null;
-        return pane(specEditor(changeIndex.projects, source, doc, params.get('project')));
+        const key = id+'/'+(version || '');
+        const draft = unsavedSpecs.get(key);
+        return pane(specEditor(changeIndex.projects, source, draft || doc, params.get('project'), key, draft));
     }
     if (id === 'library') {
         const doc = await api('changes/library/' + encodeURIComponent(decodeURIComponent(version)));
@@ -143,12 +153,18 @@ async function changePage(id, version) {
     }
     if (!id || id === 'folder') return pane(selected ? specDirectory(selected) : empty('Folder unavailable.'));
     const record = await api('changes/' + encodeURIComponent(id) + (version ? '?revision=' + encodeURIComponent(version) : ''));
+    const previous = (record.history || []).filter(h=>h.revision < record.revision);
+    const compare = previous.length ? '<details class="ki-device" id="comparison"><summary>Compare revisions</summary>' +
+        '<label>Compare revision '+esc(record.revision)+' with<select id="compare-with">'+previous.map(h=>
+            '<option value="'+esc(h.revision)+'">Revision '+esc(h.revision)+'</option>').join('')+
+        '</select></label><button data-compare="'+esc(record.id)+'" data-revision="'+esc(record.revision)+'">Compare</button>'+
+        '<div id="comparison-text" role="status"></div></details>' : '';
     const history = (record.history || []).map(h => link('specs/' + id + '/' + h.revision, 'Revision ' + h.revision)).join(' · ');
     const list = (title, values) => values?.length ? sec(title, '<ul>' + values.map(v => '<li>' + esc(v) + '</li>').join('') + '</ul>') : '';
     return pane('<h2>' + esc(record.title) + '</h2>' + row('Revision ' + esc(record.revision), badge(record.status)) +
         '<small>' + esc(record.path) + '</small><p>' +
         (record.revision === selected?.item?.revision ? link('specs/write/' + new URLSearchParams({change:record.id}), 'Edit spec') + ' · ' : '') +
-        specDownload(record) + ' · ' + close + '</p>' + creatorSpecReader.markdownBody(record.markdown) +
+        specDownload(record) + ' · ' + close + '</p>' + compare + creatorSpecReader.markdownBody(record.markdown) +
         list('Acceptance criteria', record.criteria) + list('Decisions', record.decisions) + list('Open questions', record.questions) +
         list('Target components', record.targets) + list('Dependencies', record.dependencies.map(e => e.target + ' requires ' + e.requires)) +
         (record.approval ? row('Approved Git commit', esc(record.approval.commit)) : '') +
@@ -160,6 +176,12 @@ async function changePage(id, version) {
 }
 
 document.addEventListener('input', event => {
+    const editor = event.target.closest('#spec-writing');
+    if (editor) {
+        $('draft-status').textContent='Unsaved changes';
+        unsavedSpecs.set(editor.dataset.key, {project:val('spec-owner'),title:val('spec-write-title'),
+            markdown:val('spec-write-body'), revision:Number(editor.dataset.revision)});
+    }
     if (event.target.id === 'changeSearch') {
         specQuery = event.target.value;
         $('sx-tree').innerHTML = specExplorer(activeSpecTree, selectedSpecNode);
@@ -182,17 +204,18 @@ function specDownload(doc) {
     return '<button type="button" data-spec-export="' + esc(parts.join('\n\n')) + '">Download Markdown</button>';
 }
 
-function specEditor(projects, source, doc, owner) {
+function specEditor(projects, source, doc, owner, key, draft) {
     const project = doc?.project || owner || 'ki';
     const options = projects.map(p => '<option value="' + esc(p.id) + '"' +
         (p.id === project ? ' selected' : '') + '>' + esc(p.title) + '</option>').join('');
-    return '<form id="spec-writing" data-id="' + esc(source?.id || '') + '" data-revision="' +
-        esc(source?.revision || 0) + '"><h2>' + (source ? 'Edit spec' : 'New spec') + '</h2>' +
+    return '<form id="spec-writing" data-key="'+esc(key)+'" data-id="' + esc(source?.id || '') + '" data-revision="' +
+        esc(draft?.revision ?? source?.revision ?? 0) + '"><h2>' + (source ? 'Edit spec' : 'New spec') + '</h2>' +
         '<label>Project<select id="spec-owner"' + (source ? ' disabled' : '') + '>' + options + '</select></label>' +
         '<label>Title<input id="spec-write-title" required maxlength="200" value="' + esc(doc?.title || '') + '"></label>' +
         '<label>Requirements · Markdown<textarea id="spec-write-body" required>' + esc(doc?.markdown || '') + '</textarea></label>' +
         '<div class="actions"><button type="submit" class="primary">Save revision</button>' +
-        '<button type="button" data-spec-preview>Preview</button></div><div id="spec-write-preview"></div></form>';
+        '<button type="button" data-spec-preview>Preview</button><small id="draft-status" role="status">' +
+        (draft ? 'Restored unsaved changes' : '')+'</small></div><div id="spec-write-preview"></div></form>';
 }
 
 document.addEventListener('click', event => {
@@ -217,12 +240,44 @@ document.addEventListener('submit', async event => {
         form.dataset.pending = fingerprint;
         form.dataset.request = crypto.randomUUID();
     }
+    form.inert=true;
     try {
         const saved = await api('changes/' + (body.id ? 'save' : 'create'), {...body, request_id:form.dataset.request});
         if (form.isConnected) {
+            unsavedSpecs.delete(form.dataset.key);
             notice('Spec revision saved');
             location.hash = 'specs/' + encodeURIComponent(saved.id);
         }
     } catch (err) { notice(err.message); }
-    finally { button.disabled = false; }
+    finally { form.inert=false; button.disabled = false; }
+});
+
+// Compare immutable snapshots, including criteria and decisions that live outside
+// the Markdown body. Limit the highlighted range to the first and last change.
+function comparisonText(doc) {
+    return [doc.title, doc.markdown, ...['criteria','questions','decisions','targets','dependencies'].flatMap(key =>
+        doc[key]?.length ? [key,pretty(doc[key])] : [])].join('\n').split('\n');
+}
+document.addEventListener('click',async event=>{
+    const button=event.target.closest('#comparison button[data-compare]');
+    if (!button) return;
+    const output=$('comparison-text'), selector=$('compare-with');
+    const versions=[selector.value,button.dataset.revision];
+    button.disabled=selector.disabled=true;
+    try {
+        const docs=await Promise.all(versions.map(v=>api('changes/'+encodeURIComponent(button.dataset.compare)+
+            '?revision='+encodeURIComponent(v))));
+        const [left,right]=docs.map(comparisonText);
+        let start=0, end=0;
+        while (start<left.length && left[start]===right[start]) start++;
+        while (end<Math.min(left.length,right.length)-start && left.at(-1-end)===right.at(-1-end)) end++;
+        const changed=(lines,i)=>'<div><h3>Revision '+esc(versions[i])+'</h3><pre>'+
+            esc(lines.slice(start,lines.length-end).join('\n') || '—')+'</pre></div>';
+        output.innerHTML=start===left.length && start===right.length ? '<p>No content changes.</p>' :
+            '<p>Changed range from line '+(start+1)+'</p><div class="ki-columns">'+changed(left,0)+changed(right,1)+'</div>';
+    } catch(error) { output.textContent=error.message; }
+    finally { button.disabled=selector.disabled=false; }
+});
+document.addEventListener('change',event=>{
+    if (event.target.id==='compare-with') $('comparison-text').replaceChildren();
 });

@@ -480,6 +480,12 @@ class Handler(BaseHTTPRequestHandler):
             if len(bits) == 2 and bits[0] == "build-specs":
                 return self.reply(build_specs.list_revisions(h, bits[1]))
             if bits == ["creator", "projects"]:
+                if parse_qs(urlsplit(self.path).query).get("summary") == ["1"]:
+                    return self.reply(h.rows(
+                        "SELECT id,title,updated,json_extract(body,'$.job.stage') AS stage, "
+                        "json_extract(body,'$.solution.stage') AS phase FROM creator_projects "
+                        "WHERE json_extract(body,'$.archived') IS NULL ORDER BY updated DESC"
+                    ))
                 return self.reply(creator.projects(h, archived=parse_qs(urlsplit(self.path).query).get("archived") == ["1"]))
             if bits == ["creator", "models"]:
                 return self.reply(creator_models.view(h))

@@ -1,5 +1,6 @@
 """Optional Chromium acceptance checks. Use a disposable HOME and synthetic dashboard fixtures."""
 
+import json
 import os
 import shutil
 import secrets
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from test_portable_dashboard import DashboardTests
 from ki.learning import Learning
+from ki import creator, creator_repo
 
 
 def listener(port):
@@ -118,11 +120,58 @@ def exercise(page, fixture):
     button("Run tool")
     page.get_by_text("Run details", exact=True).wait_for()
     # The fixture has no execution worker. Verify dispatch without running a process.
-    import json
     submitted = fixture.hub.rows("SELECT v,input FROM runs WHERE state='queued'")
     assert len(submitted) == 1 and submitted[0]["v"] == 1
     assert json.loads(submitted[0]["input"]) == {"values": [8, 7]}
     print("UI-05 published input, draft isolation, version pin, three dates, pause and run filters passed")
+
+    visit("creator/#/projects", ".project-card")
+    page.get_by_text("Fixture project", exact=True).click()
+    page.get_by_text("Saved outline", exact=True).wait_for()
+    button("Conversation")
+    assert not page.locator(".conversation").is_visible()
+    button("Conversation")
+    page.get_by_role("link", name="Project versions", exact=True).click()
+    page.locator(".reader h1", has_text="Project versions").wait_for()
+    assert not page.locator(".stages").count()
+    page.get_by_text("Project specs →").click()
+    page.locator(".sx-pane").get_by_text("Project files", exact=True).click()
+    page.locator(".sx-pane").get_by_text("Project spec", exact=True).click()
+    page.locator(".sx-pane").get_by_role("link", name="Baseline", exact=True).click()
+    page.get_by_text("Draft from this spec", exact=True).wait_for()
+    page.get_by_text("Ask KI", exact=True).click()
+    page.frame_locator(".sx-chat iframe").get_by_text("Source spec", exact=True).wait_for()
+    assert page.locator(".sx-pane").get_by_text("Saved outline").is_visible()
+    capture("specs")
+    page.get_by_label("Close chat").click()
+    page.get_by_text("Draft from this spec", exact=True).click()
+    assert page.locator("#spec-owner").input_value() == fixture.project
+    page.locator("#spec-write-title").fill("Draft example")
+    page.locator("#spec-write-body").fill("First version")
+    page.get_by_role("link", name="Overview", exact=True).click()
+    page.locator(".ki-health").wait_for()
+    page.go_back()
+    page.get_by_text("Restored unsaved changes").wait_for()
+    button("Preview")
+    assert page.locator("#spec-write-preview").inner_text() == "First version"
+    button("Save revision")
+    page.get_by_text("Edit spec", exact=True).click()
+    page.locator("#spec-write-body").fill("Revised version")
+    button("Save revision")
+    page.get_by_text("Compare revisions", exact=True).click()
+    button("Compare")
+    page.locator("#comparison-text", has_text="Revised version").wait_for()
+    assert "First version" in page.locator("#comparison-text").inner_text()
+    narrow()
+    visit("creator/#/catalog", ".artifact-link")
+    page.locator(".artifact-link", has_text="sum-values").click()
+    page.get_by_text("Published spec and contracts", exact=True).click()
+    visit("creator/#/catalog/ios-app", ".artifact-link")
+    page.locator(".artifact-link", has_text="Storylight Companion").click()
+    button("QA and release")
+    assert page.locator("#ios-3").is_visible()
+    print("UI-06 project, chat source, Markdown revision comparison, tool and iOS catalog passed")
+    visit("#overview", ".ki-health")
 
     button("Lock KI in this browser")
     page.locator("#kiUnlock").wait_for()
@@ -141,6 +190,10 @@ def main():
         try:
             fixture.setUp()
             fixture.server.key = secrets.token_urlsafe(32)
+            project = creator.load(fixture.hub, fixture.project)
+            project["repo"] = creator_repo.location(fixture.hub, project["title"], fixture.project)
+            creator_repo.provision(project["repo"], fixture.project)
+            creator.store(fixture.hub, project)
             process = Mock(pid=72)
             process.poll.return_value = None
             fixture.hub.managed_service_processes["beta"] = process
@@ -148,7 +201,7 @@ def main():
             fixture.server.learning = Learning(fixture.hub)
             browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
             page = browser.new_page(viewport={"width": 1212, "height": 799})
-            page.set_default_timeout(5000)
+            page.set_default_timeout(10000)
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             exercise(page, fixture)

@@ -721,6 +721,7 @@ async function render() {
     document.body.classList.toggle('oc-mode', workspaceMode);
     navigation(page);
     if (!kiAuth.authenticated) {
+        unsavedSpecs.clear();
         $('connection').textContent = 'Locked';
         $('runtime').textContent = 'Local AI hub';
         $('crumb').textContent = 'Workspace';

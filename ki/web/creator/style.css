@@ -182,3 +182,33 @@ section.block { padding: 14px 0; border-top: 1px solid var(--line); }
 .spec-chat-panel .studio-thread { border:0; }
 .studio-message { background:var(--rail); border-radius:1rem 1rem 1rem .2rem; padding:.6rem .85rem; margin:.5rem 10% .5rem 0; }
 .studio-message.from-user { margin:.5rem 0 .5rem 10%; border-radius:1rem 1rem .2rem 1rem; border:1px solid var(--line); background:var(--base); }
+
+/* Project navigation keeps the reader available as the side panels collapse. */
+#top {gap:8px 12px;background:var(--ki-panel);font-size:14px}
+#top>a:first-child {color:var(--ki-leaf);font-size:17px;letter-spacing:-.025em}
+#top .destinations a {padding:7px 10px;border-radius:8px}
+#top .hub {font-size:13px}
+#top .hub:last-child {margin-left:0}
+#top #creator-lock {padding:5px 11px}
+.project-home {max-width:900px}
+.project-home h1 {font-size:36px;letter-spacing:-.045em;margin:4px 0 20px}
+.project-home h2 {font-size:18px;margin:24px 0 12px}
+.project-card {display:flex;align-items:center;flex-wrap:wrap;gap:12px 22px;padding:19px;background:var(--ki-panel);border:1px solid var(--ki-edge);border-radius:13px;margin-bottom:12px}
+.project-card>div {flex:1 1 200px;overflow-wrap:anywhere}
+.project-card small {display:block;color:var(--soft)}
+.project-card a {text-decoration:none;font-size:15px;font-weight:600}
+.project-card div a {font-size:18px}
+.project-card span {font-size:13px;border-radius:6px;color:var(--ki-leaf);background:var(--ki-soft);padding:5px 9px}
+.project-bar {padding:8px 16px;border-bottom:1px solid var(--ki-edge);font-size:14px}
+.project-bar small {color:var(--soft)}
+.reader h1 {font:650 clamp(24px,2.25vw,32px)/1.2 system-ui;letter-spacing:-.04em}
+.ios-sections {position:sticky;top:5px;z-index:1;margin-bottom:18px}
+[id^=ios-] {scroll-margin:100px}
+.workspace [hidden] {display:none}
+@media(min-width:921px) {
+    .workspace:has(.library[hidden]) {grid-template-columns:minmax(0,1fr) minmax(270px,30%)}
+    .workspace:has(.conversation[hidden]) {grid-template-columns:minmax(186px,22%) minmax(0,1fr)}
+}
+.workspace:has(.library[hidden]):has(.conversation[hidden]) {grid-template-columns:minmax(0,1fr)}
+@media(max-width:920px){.workspace:has(.conversation[hidden]){grid-template-columns:minmax(0,1fr)}}
+@media(max-width:580px){#top .hub{margin:0}.home{padding:15px}.ios-sections{position:static}}

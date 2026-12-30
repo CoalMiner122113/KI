@@ -52,7 +52,13 @@ async function api(url, data) {
     return body;
 }
 
+$('creator-lock').onclick = async () => {
+    try { await kiAuth.lock(); location.reload(); }
+    catch { error('Unable to lock this browser. Try again.'); }
+};
 function showUnlock() {
+    $('creator-lock').hidden = true;
+    $('projectTitle').textContent = '';
     navigation++;
     $('app').innerHTML = '<div class="home"><h1>Unlock Creator</h1>' +
         '<form id="unlock-form"><label class="field">KI operator key<input id="creator-key" type="password" autocomplete="off"></label>' +
@@ -519,13 +525,19 @@ function iosAppView(item) {
     return '<nav class="breadcrumbs"><a href="' + catalogURL('ios-app') + '">iOS Apps</a></nav>' +
         '<h1>' + esc(draft.name) + '</h1><p>' + esc(item.stage) + '</p>' +
         (choices.length > 1 ? select('Spec version', 'spec-version', choices, appURL(readingDraft ? null : item.version)) : '') +
-        (readingDraft ? markdownBody(draft.spec) : markdownBody(published.spec)) +
+        '<div class="ki-views ios-sections">' +
+        ['Requirements','Build settings','Plan and tasks','QA and release'].map((name,i)=>
+            '<button data-jump="ios-'+i+'">'+name+'</button>').join('')+'</div>' +
+        '<div id="ios-0">'+markdownBody(readingDraft ? draft.spec : published.spec)+'</div>' +
         (item.project ? '<p><a href="' + route(item.project, 'review', 'project-spec') + '">Open owning project</a></p>' :
             '<p>Assign an owning Creator project before approval.</p>') +
-        section('Build settings', entry('Checkout', draft.repo) + entry('Xcode project', draft.xcode_project) +
+        '<div id="ios-1">'+section('Build settings', entry('Checkout', draft.repo) + entry('Xcode project', draft.xcode_project) +
             entry('Scheme', draft.scheme) + entry('Bundle ID', draft.bundle_id) +
             entry('Minimum iOS', draft.minimum_ios) + pinRows.join('')) +
-        section('Plan and tasks', markdownBody(draft.plan) + markdownBody(draft.tasks)) +
+        '</div><div id="ios-2">'+section('Plan and tasks', markdownBody(draft.plan) + markdownBody(draft.tasks)) +
+        '</div><div id="ios-3"><h2>QA and release</h2>' +
+        (readingDraft ? '<p>Working revision · '+esc(Object.entries(receipt.checks || defaultChecks)
+            .filter(([,status])=>status==='pending').map(([key])=>key.replaceAll('_',' ')).join(', ') || 'No pending checks')+'</p>' : '') +
         '<details><summary>' + (published ? 'Edit or refine draft' : 'Edit draft') + '</summary>' +
         field('Draft fields', 'ios-draft', pretty(draft), true) + action('Save draft revision', 'ios-save') + '</details>' +
         (item.stage !== 'Published' ? section('Build and QA',
@@ -536,8 +548,17 @@ function iosAppView(item) {
                     ...(item.stage === 'Build checked' ? [action('Publish checked release', 'ios-publish', true)] : [])) : '')) : '') +
         (published && !readingDraft ? '<details><summary>Release receipt</summary><pre>' +
             esc(pretty({revision:published.revision, ...published.receipt, dependencies:published.dependencies,
-                formats:published.formats})) + '</pre></details>' : '');
+                formats:published.formats})) + '</pre></details>' : '') + '</div>';
 }
+
+document.addEventListener('click', event=>{
+    const jump=event.target.closest('.ios-sections button[data-jump]');
+    if (!jump) return;
+    const target=$(jump.dataset.jump);
+    target.tabIndex=-1;
+    target.focus({preventScroll:true});
+    target.scrollIntoView();
+});
 
 function catalogView() {
     const item = catalogSelection;
@@ -567,7 +588,11 @@ function catalogView() {
         (row ? componentVersionPicker(row) :
             item.versions.length > 1 ? select('Published version', 'catalog-version', item.versions.map(version =>
                 [String(version), 'v' + version + (version === item.active ? ' · active' : '')]), String(item.version)) : '') +
-        section('Published spec', markdownBody(item.spec.document_markdown || item.spec.markdown || item.spec.purpose || '')) +
+        '<div class="ki-device">'+entry('Published version','v'+item.version)+entry('Active version',item.active?'v'+item.active:'Unknown')+
+        '<p>'+esc(item.spec.purpose)+'</p>'+entry('Permissions',item.spec.permissions?.join(', ') || 'None declared')+
+        entry('Side effects',item.spec.side_effects || 'Not specified')+'</div>'+
+        '<details class="ki-device"><summary>Published spec and contracts</summary>' +
+        markdownBody(item.spec.document_markdown || item.spec.markdown || item.spec.purpose || '') + '</details>' +
         '<a href="/#specs/new/' + esc(new URLSearchParams({target:item.kind + '/' + item.id, project:state?.id || 'ki'}).toString()) +
         '">Propose a change</a>' +
         '<details><summary>Release details and actions</summary><p>Owning checkout <code>' + esc(item.repo) + '</code>' +
@@ -1032,7 +1057,7 @@ function cycleUI() {
 }
 
 function shell() {
-    const projectMain = state.solution && selected.startsWith('project-');
+    const projectMain = !current()?.document;
     const nav = (projectMain ? [] : Object.entries(stages)).map(([id, name]) => '<a href="' + projectURL(selected, id) + '"' +
         (id === phase ? ' aria-current="page"' : '') + '>' + name + '</a>').join('');
     const context = current()?.document?.name || 'Project conversation';
@@ -1041,6 +1066,11 @@ function shell() {
     $('app').classList.toggle('archived-project', Boolean(state.archived));
     $('app').innerHTML = (nav ? '<nav class="stages" aria-label="Creator stages">' + nav + '</nav>' : '') +
         '<div id="model-evidence"></div>' +
+        '<div class="ki-bar project-bar"><div class="ki-views">' +
+        '<button data-toggle="library" aria-pressed="true">Explorer</button>' +
+        '<button data-toggle="conversation" aria-pressed="true">Conversation</button></div>' +
+        (projectMain ? '<small>Select a working component spec to review its tasks, QA and build.</small>' : '') +
+        '<a href="/#specs/folder/' + encodeURIComponent('/'+state.id) + '">Project specs →</a></div>' +
         (state.archived ? '<p class="archive-notice">Archived project · Read only</p>' : '') +
         '<section id="cycle" class="cycle" aria-label="Creation cycle" hidden></section>' +
         '<div class="workspace"><nav id="library" class="library" aria-label="Project specs and dependencies"></nav><article id="reader" class="reader"></article>' +
@@ -1057,6 +1087,13 @@ function shell() {
         (checkout ? '<small>' + esc(checkout) + '</small><p><a href="/#services/opencode/project-' +
             state.id + (current() ? '/' + current().revision : '') +
             '" target="_blank" rel="noopener">Open in OpenCode</a></p>' : '') + '</section></div>';
+    for (const control of document.querySelectorAll('[data-toggle]')) {
+        control.onclick = ()=>{
+            const column=document.querySelector('.workspace .'+control.dataset.toggle);
+            column.hidden=!column.hidden;
+            control.setAttribute('aria-pressed',String(!column.hidden));
+        };
+    }
     cachedLibrary = library();
     $('library').innerHTML = cachedLibrary;
     conversationStatus = '';
@@ -1132,6 +1169,7 @@ async function navigate() {
     submitting = false;
     publishedProjectSpecs = [];
     if (!kiAuth.authenticated) return showUnlock();
+    $('creator-lock').hidden = false;
     const [id, view, focus, version] = path();
     const panel = window !== window.top && new URLSearchParams(location.search).get('panel') === 'specs';
     document.body.classList.toggle('spec-chat-panel', panel);
@@ -1209,16 +1247,22 @@ async function navigate() {
     if (id === 'projects') {
         state = null;
         $('projectTitle').textContent = '';
-        const [projects, archives, location] = await Promise.all([api('projects'), api('projects?archived=1'), api('location')]);
+        const [projects, archives, location] = await Promise.all([api('projects?summary=1'), api('projects?archived=1'), api('location')]);
         if (session !== navigation) return;
         $('app').classList.remove('archived-project');
-        $('app').innerHTML = '<div class="home"><h1>Projects</h1><p>Project checkout root: <code>' +
-            esc(location.root) + '</code></p><details><summary>Change project root</summary>' +
-            field('Root folder for new projects', 'root-folder', location.root) +
-            actions(action('Save project root', 'project-root')) + '</details>' + field('Project name', 'new-project') +
-            actions(action('Create project', 'create', true)) + '<p id="error" class="error" role="alert" hidden></p>' +
-            projects.map(project => '<div class="entry"><a href="#/studio/new/' + esc(new URLSearchParams({project:project.id}).toString()) + '">' +
-                esc(project.title) + '</a><a href="' + route(project.id,'review','project-spec') + '">Project workspace</a></div>').join('') + (archives.length ? '<details><summary>Archived projects</summary>' +
+        $('app').innerHTML = '<div class="home project-home"><small class="ki-kicker">Creator</small><h1>Projects</h1>' +
+            '<p id="error" class="error" role="alert" hidden></p>' +
+            '<details class="ki-device"><summary>New project</summary>'+field('Project name','new-project')+
+            actions(action('Create project','create',true))+'</details>' +
+            '<h2>Recently updated</h2>'+(projects.map(project=>
+                '<div class="project-card"><div><a href="'+route(project.id,'review','project-spec')+'">'+esc(project.title)+'</a>'+
+                '<small>'+esc(new Date(project.updated*1000).toLocaleString())+'</small></div>'+
+                '<span>'+esc(project.stage || project.phase || 'Project workspace')+'</span>'+
+                '<a href="/#specs/chat/'+esc(new URLSearchParams({project:project.id}))+'">Chat →</a></div>').join('') ||
+                '<p>Create a project to start its first spec.</p>')+
+            '<details class="ki-device"><summary>Project checkout settings</summary><code>'+esc(location.root)+'</code>'+
+            field('Root folder for new projects','root-folder',location.root)+actions(action('Save project root','project-root'))+
+            '</details>'+(archives.length ? '<details><summary>Archived projects</summary>' +
                 archives.map(project => '<p><a href="' + route(project.id) + '">' + esc(project.title) + '</a></p>').join('') +
                 '</details>' : '') + '</div>';
         return;
@@ -1537,7 +1581,7 @@ document.addEventListener('keydown', event => {
         $('send').click();
     }
 });
-window.addEventListener('hashchange', () => navigate().catch(err => error(err.message)));
+window.addEventListener('hashchange', () => navigate().then(()=>scrollTo(0,0)).catch(err => error(err.message)));
 let polling = false;
 setInterval(async () => {
     if (!state || !kiAuth.authenticated || ! $('reader') || document.hidden || polling || submitting) return;
