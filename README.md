@@ -43,21 +43,23 @@ Run `python3 -m unittest discover -s tests` for KI. For local UI work, run `pyth
 
 ## Open and operate KI
 
+**Inference** is the landing page. **Overview** brings recent runs, upcoming schedules and service health together. Use **Services → Needs attention → Inspect** for a recovery hint. The controls depend on current host and process ownership checks. Use **Lock** to end this browser session.
+
 Open **Open KI.command** from Finder, or run `python3 ki_ctl.py open` in this repository. The launcher opens the browser with local operator access. Use **Services → llama.cpp** to start the selected model, inspect a port conflict, or reuse a compatible external endpoint. KI listens on port 18765 and llama.cpp uses 18080. Select **Copy URL** and **Copy client key** in the dashboard for an OpenAI-compatible provider in OpenCode or a VS Code extension.
 
 Open **Services → KI Learning** to generate, review, and study courses. Use **Manage** on its service card for independent start, stop, and restart controls. Start a local model before beginning the questionnaire. Use **iPhone setup** to enroll the [Learning Companion](ios/LearningCompanion/README.md) on your private connection.
 
 For agent sessions inside KI, start a model in **Services → llama.cpp**, then open **Services → OpenCode** and start its server. Enter a project folder on the Mac and create or resume a session. KI shows replies, tool activity, permission requests, and session diffs. The skill picker lists skills OpenCode discovers for that project and asks the agent to load the selected skill with your prompt. OpenCode keeps the session history and uses the active KI model for turns sent from KI. The OpenCode server listens privately on port 18766. Xcode and VS Code process status live under **Development Apps**.
 
-Use **Tools → sum-values** for a first run. Test an edited draft, publish a version, and run it directly or through the local model. Python tools define `run(data)`; the provided `infer(messages)` function requests local inference through KI. Schedules run published versions daily at a named local time. A spring-forward gap skips that day's nonexistent time and a fall-back repetition runs at its first occurrence. Use **Models** for GGUF registration, notes, and versioned benchmark cases. Existing agent-model and coding-agent scoring proposals are tracked in TODO.md.
+Use **Tools → sum-values → Run** for a first run. Select a published version, check the input and permissions, then run directly or through the model. **Schedule this version** previews three occurrences. **Runs** filters by tool, version, status, origin and date. Use **Draft** and **Checks** to edit and test a new version before promotion. Python tools define `run(data)`; the provided `infer(messages)` function requests local inference through KI. Schedules run published versions daily at a named local time. A spring-forward gap skips that day's nonexistent time and a fall-back repetition runs at its first occurrence. Use **Models** for file registration, notes and local smoke tests. **Preview in Inference** selects a model without saving or loading it. Open **Evaluations** to compare results, plan trials or check history. Creator’s **Model assignments** control later jobs. Existing agent-model and coding-agent scoring proposals are tracked in TODO.md.
 
 Run `python3 ki_ctl.py install` after editing this checkout to update the installed copy and reload the LaunchAgent. The hub stores its database, service log, keys and workspaces under `~/Library/Application Support/KI`. Login startup uses `~/Library/LaunchAgents/local.ki.hub.plist`. The per-service startup toggle for llama.cpp defaults to off. To stop the hub for the current login session, use `launchctl bootout gui/$(id -u)/local.ki.hub`.
 
-[Local API](specs/004-hub/api.md) · [First-pass tasks](specs/004-hub/tasks.md) · [Verification](specs/004-hub/review.md)
+[Interface checks](specs/changes/031-interface/evidence/2026-12-30-linux.md) · [Local API](specs/004-hub/api.md) · [First-pass tasks](specs/004-hub/tasks.md) · [Verification](specs/004-hub/review.md)
 
 ### Existing Creator projects
 
-Open **Projects** to browse existing Creator projects, component versions and historical build records. **Services → OpenCode** opens the OpenCode integration for an existing checkout. For new work, use the spec and inference handoff described above. The [Creator specification](specs/010-creator/spec.md) documents the earlier project workflow.
+Open **Projects** and choose a project title to reach its workspace. Use **Chat** for discussion. In **Specs**, choose **Draft from this spec** on a baseline or **Edit spec** on a current editable revision. **Ask KI** opens discussion beside the document on wide screens. **Review for queue** prepares the chat command for an eligible saved revision. Review the scope and criteria before confirming. **Services → OpenCode** opens the OpenCode integration for an existing checkout. For new work, use the spec and inference handoff described above. The [Creator specification](specs/010-creator/spec.md) documents the earlier project workflow.
 
 ## OpenCode Desktop
 
