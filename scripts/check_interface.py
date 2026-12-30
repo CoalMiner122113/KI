@@ -70,6 +70,60 @@ def exercise(page, fixture):
     page.get_by_label("Appearance").select_option("dark")
     print("UI-04 overview, controls, filtered diagnostics, back, apps, help and narrow layout passed")
 
+    visit("#tools", 'a[href="#tools/sum-values"]')
+    page.get_by_text("sum-values", exact=True).click()
+    page.locator("#published #fields").wait_for()
+    narrow()
+    capture("tool")
+    page.locator("[data-field=values]").fill("[8, 7]")
+    button("Edit JSON")
+    assert "8" in page.locator("#args").input_value()
+    button("Edit fields")
+    button("Draft")
+    page.locator("#toolId").wait_for()
+    assert page.locator("#sample").input_value() != page.locator("#args").input_value()
+    button("Checks")
+    page.locator("#sample").wait_for()
+    button("Workflow")
+    page.locator("#wfCanvas").wait_for()
+    button("Versions")
+    page.get_by_text("View version 1").wait_for()
+    button("Run")
+    page.get_by_text("Schedule this version →").click()
+    page.locator("#occurrences .row").first.wait_for()
+    assert page.locator("#target").input_value() == "sum-values/1"
+    assert page.locator("#occurrences .row").count() == 3
+    page.locator("#enabled").uncheck()
+    button("Preview next run")
+    page.locator("#occurrences", has_text="If resumed").wait_for()
+    capture("schedule")
+    narrow()
+    visit("#schedules", 'a[href^="#schedules/"]')
+    page.get_by_text("sum-values", exact=True).click()
+    page.locator("#occurrences", has_text="If resumed").wait_for()
+    visit("#runs", "#history")
+    page.locator("#filter").select_option(label="completed")
+    page.locator("#tool").select_option(label="sum-values")
+    page.locator("#history a").first.click()
+    page.get_by_text("Run details", exact=True).wait_for()
+    assert page.get_by_text("5", exact=True).is_visible()
+    page.go_back()
+    page.locator("#history").wait_for()
+    assert page.locator("#filter").input_value() == "completed"
+    assert page.locator("#tool").input_value() == "sum-values"
+    assert len(fixture.hub.rows("SELECT id FROM runs")) == 1
+    assert len(fixture.hub.rows("SELECT id FROM schedules")) == 1
+    visit("#tools/sum-values", "#fields")
+    page.locator("[data-field=values]").fill("[8, 7]")
+    button("Run tool")
+    page.get_by_text("Run details", exact=True).wait_for()
+    # The fixture has no execution worker. Verify dispatch without running a process.
+    import json
+    submitted = fixture.hub.rows("SELECT v,input FROM runs WHERE state='queued'")
+    assert len(submitted) == 1 and submitted[0]["v"] == 1
+    assert json.loads(submitted[0]["input"]) == {"values": [8, 7]}
+    print("UI-05 published input, draft isolation, version pin, three dates, pause and run filters passed")
+
     button("Lock KI in this browser")
     page.locator("#kiUnlock").wait_for()
     assert not page.locator("#lock").is_visible()

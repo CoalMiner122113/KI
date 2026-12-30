@@ -62,7 +62,7 @@ function workflowEditor(graph, owner) {
     return '<div class="wf-toolbar"><select id="wfNewType"><option value="tool">Tool</option><option value="model">Model</option><option value="service">Service</option><option value="condition">Condition</option></select>'+btn('Add node','wfAdd')+'<small>Connect output dots to input dots. Drag node headers to arrange the graph. Node JSON can reference upstream data with {"$ref":"upstream"}, {"$ref":"input.path"}, or {{input.path}}.</small></div><div class="wf-viewport"><div id="wfCanvas" class="wf-canvas"><svg id="wfEdges"></svg>'+editingWorkflow.nodes.map(wfNodeHtml).join('')+'</div></div><div id="wfEdgeList" class="wf-edge-list"></div>';
 }
 function wfNodeHtml(n) {
-    return '<div class="wf-node type-'+esc(n.type)+'" data-wfnode="'+esc(n.id)+'" style="left:'+Number(n.x||0)+'px;top:'+Number(n.y||0)+'px"><div class="wf-title" data-drag="'+esc(n.id)+'"><span>'+esc(n.type)+' · '+esc(n.id)+'</span>'+(n.type==='input'?'':btn('×','wfRemove/'+esc(n.id)))+'</div><div class="wf-ports">'+(n.type==='input'?'':'<button class="wf-port" data-port="in" data-node="'+esc(n.id)+'" title="Connect input"></button>')+'<span>'+esc(n.type)+'</span>'+(n.type==='output'?'':'<button class="wf-port" data-port="out" data-node="'+esc(n.id)+'" title="Connect output"></button>')+'</div><details><summary>Node settings · JSON</summary><textarea class="wf-config" data-node="'+esc(n.id)+'">'+esc(pretty(n.config||{}))+'</textarea></details></div>';
+    return '<div class="wf-node type-'+esc(n.type)+'" data-wfnode="'+esc(n.id)+'" style="left:'+Number(n.x||0)+'px;top:'+Number(n.y||0)+'px"><div class="wf-title" tabindex="0" title="Move with arrow keys" data-drag="'+esc(n.id)+'"><span>'+esc(n.type)+' · '+esc(n.id)+'</span>'+(n.type==='input'?'':btn('×','wfRemove/'+esc(n.id)))+'</div><div class="wf-ports">'+(n.type==='input'?'':'<button class="wf-port" data-port="in" data-node="'+esc(n.id)+'" title="Connect input"></button>')+'<span>'+esc(n.type)+'</span>'+(n.type==='output'?'':'<button class="wf-port" data-port="out" data-node="'+esc(n.id)+'" title="Connect output"></button>')+'</div><details><summary>Node settings · JSON</summary><textarea class="wf-config" data-node="'+esc(n.id)+'">'+esc(pretty(n.config||{}))+'</textarea></details></div>';
 }
 function syncWorkflowDom() {
     if(!editingWorkflow)return;
@@ -108,7 +108,7 @@ async function api(route, data, headers = {}) {
 }
 
 function runRows(rows) {
-    return rows.map(r => row(link('runs/' + r.id, r.tool) + '<br><small>' + esc(date(r.created)) + '</small>', badge(r.state))).join('') || empty('No runs yet.')
+    return rows.map(r => row(link('runs/' + r.id, r.tool) + '<br><small>' + esc(date(r.created)) + ' · ' + esc(r.v ? 'v'+r.v : 'Draft') + ' · '+runOrigin(r)+'</small>', badge(r.state))).join('') || empty('No runs yet.')
 }
 
 const serviceLabels = {
@@ -651,7 +651,7 @@ function serviceCandidateReview(record) {
 }
 
 function scheduleRows(rows = state.schedules) {
-    return rows.map(s => row(link('schedules/' + s.id, s.definition.tool) + '<br><small>' + esc(s.definition.time + ' · ' + s.definition.zone) + '</small>', s.definition.enabled === false ? 'Paused' : esc(date(s.due)))).join('') || empty('No scheduled tasks.')
+    return rows.map(s => row(link('schedules/' + s.id, s.definition.tool) + '<br><small>' + esc('v'+s.definition.v+' · '+s.definition.time+' · '+s.definition.zone) + '</small>', s.definition.enabled === false ? 'Paused' : esc(date(s.due)))).join('') || empty('No scheduled tasks.')
 }
 
 function endpoint() {
@@ -810,7 +810,7 @@ async function render() {
         esc(isRunning(s) ? s.model || 'Running' : serviceLabels[s.state] || 'Unknown');
     $('connection').textContent = '● Hub connected';
     $('crumb').textContent = 'Workspace / ' + (nav[page] || 'Overview');
-    let title = nav[page] || 'Overview',
+    let mount, title = nav[page] || 'Overview',
         body = '';
     if (page === 'evaluations') {
         const report = await evaluationReport();
@@ -877,7 +877,7 @@ async function render() {
         title = 'Service candidate';
         body = serviceCandidateReview(candidate);
     } else if (page === 'tools' && !id) {
-        body = actions(link('specs/new/component=tool','Create tool')) + sec('Tool library', state.tools.map(t => row(link('tools/' + t.id, t.id), t.active ? 'v' + t.active : 'Draft')).join(''))
+        body = toolLibrary(await api('tool-library'));
     } else if (page === 'tools') {
         if (version) {
             const definition = await api('tools/' + id + '/' + version);
@@ -899,7 +899,7 @@ async function render() {
             if (seq === generation) $('app').innerHTML = '<h1>' + esc(title) + '</h1>' + body;
             return;
         }
-        body = sec('Tool specification', input('Tool ID', 'toolId', id === 'new' ? '' : id) +
+        const edit = sec('Tool specification', input('Tool ID', 'toolId', id === 'new' ? '' : id) +
             (revision ? row('Built from', link(revision.change ? 'specs/' + revision.change + '/' + revision.revision : 'builder/spec/' + revision.id, 'Approved requirements')) : '') +
             specForm('toolSpec', draft.spec, false) +
             '<details><summary>Input and output contracts</summary>' +
@@ -908,26 +908,43 @@ async function render() {
             '<details><summary>Generated Markdown</summary><pre>' +
             esc(draft.spec?.markdown || specMarkdown(draft.spec || {})) + '</pre></details>' +
             actions(btn('Save draft', 'save', true)));
-        body += sec('Checks', input('Sample input · JSON', 'sample', pretty(draft.sample), true) +
+        const checks = sec('Checks', input('Sample input · JSON', 'sample', pretty(draft.sample), true) +
             ('expected' in draft ? input('Expected output · JSON', 'expected', pretty(draft.expected), true) : '') +
             (revision ? row('Saved draft example', t.fixture ?
                 link('runs/' + t.fixture.run, t.fixture.passed ? 'Passed' : 'Failed') : badge('Needs check')) : '') +
             (id === 'new' ? '' : actions(btn('Run example check', 'test'), btn('Promote version', 'promote'))));
-        body += sec('Workflow', '<details><summary>Workflow graph</summary>' +
+        const graph = sec('Workflow', '<details open><summary>Workflow graph</summary>' +
             check('Execute workflow graph', 'workflowMode', draft.workflow?.mode === 'graph') +
             workflowEditor(draft.workflow, 'tool:' + id) + '</details>');
-        body += sec('Implementation', '<details><summary>Source and runtime settings</summary>' +
+        const implementation = sec('Implementation', '<details><summary>Source and runtime settings</summary>' +
             input('Python source · run(data)', 'code', draft.code, true) +
             check('Allow outbound network', 'network', draft.network) +
             check('Keep run payloads in memory', 'sensitive', draft.sensitive) + '</details>');
-        if (t.versions.length) body += sec('Published versions', '<label>Version<select id="version">' + t.versions.map(v => '<option ' + (state.tools.find(t => t.id === id).active === v ? 'selected' : '') + '>' + v + '</option>').join('') + '</select></label>' + actions(btn('Run with example input', 'run', true), btn('Run through model', 'agentrun'), btn('Set active version', 'rollback')) + t.versions.map(v => row(link('tools/' + id + '/' + v, 'View version ' + v), 'Published')).join(''));
+        const active = state.tools.find(tool=>tool.id===id)?.active || t.versions[0];
+        const published = active && await api('tools/'+id+'/'+active);
+        const panels = active ? {Run:'<div id="published"></div>'} : {};
+        panels.Draft=edit+implementation;
+        panels.Checks=checks;
+        panels.Workflow=graph;
+        if (active) panels.Versions=sec('Published versions', actions(btn('Set active version','rollback'))+
+            t.versions.map(v=>row(link('tools/'+id+'/'+v,'View version '+v),v===active?'Active':'Published')).join(''));
+        body=toolPanels(t,active,panels);
+        mount=()=>wireTool(id,published);
     } else if (page === 'runs' && !id) {
-        body = sec('Inference queue', state.queue.map(i => row(esc(i.model) + ' · ' + badge(i.state), i.state === 'running' ? '' : btn('Cancel', 'qcancel/' + i.id))).join('') || empty('Queue is clear.')) + sec('Run history', '<label>Filter by status<select id="filter">' + ['all', 'queued', 'running', 'completed', 'failed', 'interrupted', 'cancelled', 'timed-out'].map(t => '<option>' + t + '</option>').join('') + '</select></label><div id="history">' + runRows(state.runs) + '</div>')
+        body = sec('Inference queue', state.queue.map(i => row(esc(i.model) + ' · ' + badge(i.state), i.state === 'running' ? '' : btn('Cancel', 'qcancel/' + i.id))).join('') || empty('Queue is clear.')) + sec('Run history',runFilters());
+        mount=wireHistory;
     } else if (page === 'runs') {
         const r = await api('runs/' + id);
         title = r.tool;
-        body = sec('Run details', row('State', badge(r.state)) + row('Version', esc(r.v || 'draft')) + row('Started', esc(date(r.started))) + row('Finished', esc(date(r.ended))) + row('Initiator', esc(r.origin)) + actions(...(['queued', 'running'].includes(r.state) ? [btn('Cancel run', 'cancel')] : ['failed', 'interrupted', 'timed-out', 'cancelled'].includes(r.state) && !['tool-builder','service-builder'].includes(r.tool) ? [btn('Retry', 'retry')] : []))) + sec('Result', (r.state === 'completed' && ['tool-builder', 'service-builder'].includes(r.tool)) ?
+        body = sec('Run details', row('State', badge(r.state)) + row('Version', r.v && state.tools.some(t=>t.id===r.tool) ?
+            link('tools/'+r.tool+'/'+r.v,'v'+r.v) : esc(r.v || 'draft')) +
+            row('Queued',esc(date(r.created))) + row('Started', r.started ? esc(date(r.started)) : 'Not recorded') +
+            row('Finished',r.ended ? esc(date(r.ended)) : 'Not recorded') +
+            row('Initiator',runOrigin(r)==='Scheduled' ? link('schedules/'+r.origin,'Open schedule') : esc(r.origin)) + actions(...(['queued', 'running'].includes(r.state) ? [btn('Cancel run', 'cancel')] : ['failed', 'interrupted', 'timed-out', 'cancelled'].includes(r.state) && r.input != null && r.v && !r.rkey?.startsWith('creator-') && !['tool-builder','service-builder'].includes(r.tool) ? [btn('Retry', 'retry')] : []))) + sec('Result', (r.state === 'completed' && ['tool-builder', 'service-builder'].includes(r.tool)) ?
             '<details><summary>Builder output</summary><pre>' + esc(pretty(r.result)) + '</pre></details>' :
+            (r.result && typeof r.result==='object' && !Array.isArray(r.result) ?
+                Object.entries(r.result).filter(([,value])=>['number','boolean'].includes(typeof value)).slice(0,4)
+                    .map(([k,v])=>row(esc(k),'<strong>'+esc(v)+'</strong>')).join('') : '') +
             '<pre>' + esc(r.error || pretty(r.result)) + '</pre>')
         if (['tool-builder', 'service-builder'].includes(r.tool) && r.input) {
             const revision = JSON.parse(r.input).spec?.build_revision;
@@ -978,17 +995,22 @@ async function render() {
                 cases: JSON.parse(e.result || '[]')
             })) + '</pre></details>').join('') || empty('No evaluations yet.'))
     } else if (page === 'schedules' && !id) {
-        body = actions(btn('Create schedule', 'newschedule', true)) + sec('Scheduled tasks', scheduleRows())
+        body = scheduleList();
     } else if (page === 'schedules') {
-        const selected = state.schedules.find(s => s.id === id);
-        const d = selected?.definition || {};
-        title = id === 'new' ? 'Create schedule' : 'Edit schedule';
-        body = sec('Daily task', '<label>Published tool version<select id="target">' + state.tools.filter(t => t.active).map(t => '<option value="' + esc(t.id) + '/' + (d.tool === t.id ? d.v : t.active) + '" ' + (d.tool === t.id ? 'selected' : '') + '>' + esc(t.id) + ' · v' + (d.tool === t.id ? d.v : t.active) + '</option>').join('') + '</select></label>' + input('Local time · HH:MM', 'clock', d.time || '09:00') + input('Time zone', 'zone', d.zone || Intl.DateTimeFormat().resolvedOptions().timeZone) + input('Input · JSON', 'args', pretty(d.input || {}), true) + check('Enabled', 'enabled', d.enabled !== false) + check('Run once after missed occurrences', 'catchup', d.missed !== 'skip') + actions(btn('Preview next run', 'preview'), btn('Save schedule', 'schedule', true)) + (selected ? row('Combined pending occurrences', selected.pending) : ''))
+        const selected = state.schedules.find(s=>s.id===id);
+        title = id==='new' ? 'Create schedule' : 'Edit schedule';
+        if (id!=='new' && !selected) body=empty('Schedule unavailable.');
+        else {
+            const editor=await scheduleEditor(selected);
+            body=editor.body;
+            if (editor.definition) mount=()=>wireSchedule(editor.definition);
+        }
     }
     if (seq === generation) {
         if (id && nav[page]) $('crumb').innerHTML = link(page,nav[page]) + ' / ' + esc(title);
         $('app').innerHTML = '<h1>' + esc(title) + '</h1>' + body;
         drawWorkflow();
+        mount?.();
         if ($('candidateSpecName')) candidateBaseline = JSON.stringify(candidateEdits());
     }
 }
@@ -1021,6 +1043,7 @@ async function handle(a) {
     if(a.startsWith('wfEdgeRemove/')){
         syncWorkflowDom();editingWorkflow.edges.splice(Number(a.slice(13)),1);drawWorkflow();return;
     }
+    if (a === 'promote' && !confirm('Save and promote this draft as a new published version?')) return;
     if (a === 'lock') {
         await kiAuth.lock();
         return render()
@@ -1122,7 +1145,7 @@ async function handle(a) {
             const r = await api('runs', {
                 tool,
                 v: a === 'test' ? 0 : Number(val('version')),
-                input: JSON.parse(val('sample')),
+                input: a === 'test' ? JSON.parse(val('sample')) : readPayload(),
                 via: a === 'agentrun' ? 'model' : 'direct'
             }, {
                 'Idempotency-Key': crypto.randomUUID()
@@ -1155,6 +1178,7 @@ async function handle(a) {
             note: val('note')
         })
     } else if (a === 'cancel' || a === 'retry') {
+        if (a==='retry' && !confirm('Retry the same version and input? Any side effects may repeat.')) return;
         const r = await api('runs/' + a, {
             id
         });
@@ -1163,6 +1187,7 @@ async function handle(a) {
         id: a.split('/')[1]
     });
     else if (a === 'preview' || a === 'schedule') {
+        const originHash = location.hash;
         const [tool, v] = val('target').split('/');
         const data = {
             id: id === 'new' ? undefined : id,
@@ -1170,16 +1195,15 @@ async function handle(a) {
             v: Number(v),
             time: val('clock'),
             zone: val('zone'),
-            input: JSON.parse(val('args')),
+            input: readPayload(),
             enabled: $('enabled').checked,
             missed: $('catchup').checked ? 'once' : 'skip'
         };
-        const preview = await api('schedules/preview', data);
-        if (a === 'preview') {
-            notice('Next occurrence · ' + date(preview.due));
-            return
-        }
-        if (!confirm('Save schedule? Next occurrence: ' + date(preview.due))) return;
+        if (a==='preview') return $('clock').onchange();
+        const preview = await api('schedules/preview', {time:data.time, zone:data.zone});
+        if (location.hash !== originHash || !kiAuth.authenticated) return;
+        const next = data.enabled ? 'Next run · '+date(preview.due) : 'Paused · no runs until resumed';
+        if (!confirm('Save '+tool+' v'+v+'? '+next)) return;
         const r = await api('schedules', data);
         location.hash = 'schedules/' + r.id;
     }
@@ -1209,13 +1233,21 @@ document.addEventListener('change', e => {
     if (e.target.id === 'ocAgent') sessionStorage.setItem('kiOpenCodeAgent:' + path()[2], e.target.value);
     if (e.target.id === 'auto') handle('auto').catch(failure);
     if (e.target.id === 'workflowMode' && editingWorkflow) editingWorkflow.mode=e.target.checked?'graph':'code';
-    if (e.target.id === 'filter') $('history').innerHTML = runRows(state.runs.filter(r => val('filter') === 'all' || r.state === val('filter')))
     if (e.target.matches('[data-edge]')) syncWorkflowDom();
 });
 document.addEventListener('input', e => {
     if (e.target.id === 'ocPrompt') sessionStorage.setItem('kiOpenCodeDraft:' + path()[2], e.target.value);
 });
 document.addEventListener('keydown', e => {
+    if (e.target.matches('.wf-title') && editingWorkflow && e.key.startsWith('Arrow')) {
+        const node = editingWorkflow.nodes.find(n=>n.id===e.target.dataset.drag);
+        if (!node) return;
+        e.preventDefault();
+        node.x=Math.max(0,node.x+(e.key==='ArrowRight'?10:e.key==='ArrowLeft'?-10:0));
+        node.y=Math.max(0,node.y+(e.key==='ArrowDown'?10:e.key==='ArrowUp'?-10:0));
+        Object.assign(e.target.parentNode.style,{left:node.x+'px',top:node.y+'px'});
+        drawWorkflow();
+    }
     if (e.target.id === 'ocPrompt' && e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) {
         e.preventDefault();
         if (!$('ocSend').disabled) $('ocComposer').requestSubmit();
@@ -1265,6 +1297,6 @@ window.addEventListener('hashchange', async () => {
 kiAuth.prepare().then(render).catch(failure);
 setInterval(() => {
     const [p, id] = path();
-    if (!p || p === 'evaluations' || p === 'inference' || p === 'specs' || p === 'about' || !kiAuth.authenticated || document.hidden || document.activeElement?.matches('input,select,textarea,button,#app a') || $('app').querySelector('details[open]') || $('filter')?.value && val('filter') !== 'all') return;
+    if (!p || p === 'evaluations' || p === 'inference' || p === 'specs' || p === 'about' || !kiAuth.authenticated || document.hidden || document.activeElement?.matches('input,select,textarea,button,#app a') || $('app').querySelector('details[open]')) return;
     if (p === 'runs' || (!id && !['builder', 'serviceBuilder'].includes(p))) render().catch(failure)
 }, 3500);

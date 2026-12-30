@@ -298,6 +298,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_bytes((WEB / "creator" / name).read_bytes(), kind)
         hub_assets = {
             "/": ("index.html", "text/html"),
+            "/automation.js": ("automation.js", "application/javascript"),
             "/workspace.js": ("workspace.js", "application/javascript"),
             "/app.js": ("app.js", "application/javascript"),
             "/evaluations.js": ("evaluations.js", "application/javascript"),
@@ -418,6 +419,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(dict(snapshot, cursor=cursor))
         if path.startswith("/api/v1/") and self.command == "GET":
             bits = path.split("/")[3:]
+            if bits == ["tool-library"]:
+                # A single read for the picker. Never project source, inputs or sample payloads.
+                versions = h.rows(
+                    "SELECT t.id, t.active, v.v, v.body FROM tools t JOIN versions v ON t.id=v.tool "
+                    "WHERE t.id NOT IN ('tool-builder','service-builder') ORDER BY t.id, v.v DESC"
+                )
+                return self.reply([
+                    dict(id=r["id"], v=r["v"], active=r["active"] == r["v"],
+                         purpose=json.loads(r["body"]).get("spec", {}).get("purpose", ""))
+                    for r in versions
+                ])
             if bits == ["evaluations"]:
                 return self.reply(self.server.evaluations.view())
             if len(bits) == 2 and bits[0] == "evaluations":
@@ -734,7 +746,12 @@ class Handler(BaseHTTPRequestHandler):
         elif action == "schedules":
             result = {"id": h.schedule(data)}
         elif action == "schedules/preview":
-            result = {"due": next_time(data["time"], data["zone"], time.time())}
+            after = time.time()
+            occurrences = []
+            for _ in range(3):
+                after = next_time(data["time"], data["zone"], after)
+                occurrences.append(after)
+            result = {"due": occurrences[0], "occurrences": occurrences}
         elif action == "queue/cancel":
             self.server.queue.cancel(data["id"])
             result = True
