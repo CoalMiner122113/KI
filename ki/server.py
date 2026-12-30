@@ -298,6 +298,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_bytes((WEB / "creator" / name).read_bytes(), kind)
         hub_assets = {
             "/": ("index.html", "text/html"),
+            "/workspace.js": ("workspace.js", "application/javascript"),
             "/app.js": ("app.js", "application/javascript"),
             "/evaluations.js": ("evaluations.js", "application/javascript"),
             "/evaluations.css": ("evaluations.css", "text/css"),

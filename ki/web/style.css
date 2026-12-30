@@ -327,3 +327,60 @@ body.oc-mode {
 .sx-chat-header a { color:inherit; }
 .sx-chat iframe { flex:1; width:100%; min-height:0; border:0; }
 @media(max-width:650px) { .sx-chat { inset:auto 0 0; width:100%; height:86dvh; border-radius:.9rem .9rem 0 0; } }
+
+/* Workspaces */
+body>aside {background:#122920;overflow:auto;padding:20px 14px;scrollbar-width:thin;scrollbar-color:#416251 transparent}
+.brand {padding-bottom:12px}
+.brand b {font-size:22px;border-color:#66887a}
+#navigation small {display:block;text-transform:uppercase;font:600 10px/1.5 ui-monospace,monospace;letter-spacing:.14em;margin:15px 12px 4px;color:#9db5aa}
+#navigation a {align-items:center;font-size:14px;font-weight:500;gap:10px;margin:2px 0;padding:7px 11px;border-radius:8px;color:#d7e5de;white-space:nowrap}
+#navigation a:hover,#navigation a[aria-current] {background:#26483a;color:#dcffe6}
+#navigation a[aria-current] {box-shadow:inset 3px 0 #b0efbe}
+#navigation svg {width:18px;height:18px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.host {font-size:13px;overflow-wrap:anywhere;padding:14px 10px 0}
+.host small {margin-left:0}
+main,#app,.grid>*,.row>* {min-width:0}
+#app>h1,#app>div>h1,.if-heading h1 {font-size:clamp(28px,3vw,36px);letter-spacing:-.046em}
+#app>h1 {margin:0 0 20px}
+body:not(.oc-mode) #app {padding:26px 4% 55px}
+main>header {padding:0 4%;gap:8px;flex-wrap:wrap;height:auto;min-height:58px}
+.header-tools {gap:14px}
+#connection {color:var(--ki-dim)}
+#lock {font-size:13px;padding:5px 11px}
+#app section {border-radius:14px}
+#app .row {overflow-wrap:anywhere}
+pre {white-space:pre-wrap}
+.ki-health {display:flex;align-items:center;gap:24px;background:radial-gradient(#426d584d 1px,transparent 1px) 0 0/12px 12px,#122e24;color:#edf9f2;border-radius:16px;margin-bottom:16px;padding:25px}
+.ki-health h2 {font-size:clamp(20px,2vw,28px);margin:4px 0;letter-spacing:-.035em}
+.ki-health p,.ki-health small {font-size:13px;color:#c0d5c9;margin:0 0 6px}
+.ki-health a {color:#bcf2c9;font-weight:550;font-size:14px;text-underline-offset:3px}
+.ki-health .ki-gauge {flex:none;width:108px;aspect-ratio:1;position:relative;display:grid;place-content:center;text-align:center;color:#daefe4;font-size:12px;text-decoration:none;border-radius:50%;background:radial-gradient(closest-side,#122e24 82%,transparent 84%),conic-gradient(#afefc0 var(--share),#46685a 0);outline:2px dotted #628575;outline-offset:5px}
+.ki-gauge strong {font-size:24px;color:#fff;line-height:1.2}
+.ki-health .ki-gauge:focus-visible {outline:3px solid #ffd591}
+.ki-totals {display:grid;gap:8px;margin-left:auto}
+.ki-totals a {display:block;padding:9px 14px;border-radius:9px;border:1px solid #46685b;background:#1a3b30;color:#e6f4eb;text-decoration:none}
+.ki-totals a:hover {background:#315747}
+.ki-inspector {background:var(--ki-soft);padding:14px 18px;border-radius:10px;margin:0 0 14px;display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center}
+.ki-inspector h2,.ki-inspector p {margin:0}
+.ki-inspector p {font-size:14px}
+.ki-inspector a {margin-left:auto;font-size:14px}
+.ki-state {grid-area:status}
+.ki-state small {display:block;margin-top:3px;font-size:11px}
+.service-name .ki-inspect {margin-left:10px;font-size:12px;font-weight:500;text-decoration:underline}
+.service-row:has(.ki-inspect[aria-current]) {box-shadow:inset 3px 0 var(--green);padding-left:12px}
+.service-row {padding-block:11px}
+@media(max-width:960px){.ki-health{flex-wrap:wrap}.ki-totals{display:flex;margin:0;flex-wrap:wrap}}
+@media(max-width:740px){
+    body>aside {padding:10px 12px}
+    .brand {padding-bottom:6px}
+    #navigation small {display:none}
+    #navigation a {flex:none}
+    main>header {padding-block:9px}
+    .header-tools {gap:9px;flex-wrap:wrap}
+    .ki-health {padding:19px;gap:14px}
+    .ki-health .ki-gauge {width:76px}
+    .ki-gauge strong {font-size:19px}
+    .ki-totals a {padding:6px 8px;font-size:13px}
+    .grid {gap:12px;grid-template-columns:minmax(0,1fr)}
+    #app section {padding:14px}
+}

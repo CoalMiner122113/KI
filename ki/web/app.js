@@ -13,18 +13,18 @@ const $ = id => document.getElementById(id),
     } [c]));
 let state, generation = 0, editingWorkflow = null, workflowOwner = '', pendingWorkflowSource = null, draggingWorkflowNode = null;
 const nav = {
-    inference: ['⌁', 'Inference'],
-    evaluations: ['✧', 'Evaluations'],
-    specs: ['✎', 'Specs'],
-    creator: ['✦', 'Projects'],
-    overview: ['◫', 'Overview'],
-    services: ['◉', 'Services'],
-    apps: ['▣', 'Development Apps'],
-    tools: ['⌘', 'Tools'],
-    schedules: ['◷', 'Schedules'],
-    runs: ['≡', 'Runs'],
-    models: ['◇', 'Models'],
-    about: ['ⓘ', 'About & Manual']
+    inference: 'Inference',
+    evaluations: 'Evaluations',
+    specs: 'Specs',
+    creator: 'Projects',
+    overview: 'Overview',
+    services: 'Services',
+    apps: 'Development Apps',
+    tools: 'Tools',
+    schedules: 'Schedules',
+    runs: 'Runs',
+    models: 'Models',
+    about: 'About & Manual'
 };
 const badge = s => '<span class="badge ' + esc(s) + '">' + esc(s) + '</span>';
 const link = (path, title) => '<a href="#' + esc(path) + '">' + esc(title) + '</a>';
@@ -81,7 +81,8 @@ function drawWorkflow() {
 function readWorkflow() { syncWorkflowDom(); return JSON.parse(JSON.stringify(editingWorkflow)); }
 const date = v => v ? new Date(v * 1000).toLocaleString() : '—';
 const pretty = x => JSON.stringify(x, null, 2);
-const path = () => location.hash.slice(1).split('/').filter(Boolean);
+const routeOptions = () => new URLSearchParams(location.hash.split('?')[1]);
+const path = () => location.hash.slice(1).split('?')[0].split('/').filter(Boolean);
 const val = id => $(id).value;
 const notice = t => {
     $('notice').textContent = t;
@@ -111,7 +112,7 @@ function runRows(rows) {
 }
 
 const serviceLabels = {
-    ready: 'Running', external: 'Running', stopped: 'Stopped', starting: 'Starting',
+    running: 'Running', ready: 'Running', external: 'Running', stopped: 'Stopped', starting: 'Starting',
     unhealthy: 'Unhealthy', failed: 'Failed', conflict: 'Port conflict', unavailable: 'Unavailable'
 };
 const serviceOperations = new Map();
@@ -177,12 +178,17 @@ function serviceAction(service) {
     return null;
 }
 
-function serviceRows(services) {
+function serviceRows(services, selected) {
     return '<ul class="service-list">' + services.map(service => {
         const title = service.id === 'creator'
             ? '<a href="/creator/" target="_blank" rel="noopener">Creator</a>'
             : service.id === 'learning' ? '<a href="/learning/">KI Learning</a>'
             : link('services/' + service.id, service.name);
+        const options = routeOptions();
+        options.set('inspect',service.id);
+        const inspect = selected ? '<a class="ki-inspect" href="#services?' + esc(options) +
+            '" aria-label="Inspect ' + esc(service.name) + '"' +
+            (selected.id === service.id ? ' aria-current="true"' : '') + '>Inspect</a>' : '';
         const detail = service.detail ? [esc(service.detail)] : [];
         if (service.id === 'learning' && service.adapter) detail.push(link('services/learning','Manage'));
         const hasAddress = !['creator', 'opencode'].includes(service.id) &&
@@ -194,8 +200,8 @@ function serviceRows(services) {
         }
         if (service.adapter === 'managed') detail.push('v' + esc(service.version));
         return '<li class="service-row" data-service="' + esc(service.id) + '">' +
-            '<div class="service-name">' + title + '<small>' + detail.join(' · ') + '</small>' + serviceReason(service) + '</div>' +
-            serviceBadge(service.state) +
+            '<div class="service-name">' + title + inspect + '<small>' + detail.join(' · ') + '</small>' + serviceReason(service) + '</div>' +
+            '<div class="ki-state">' + serviceBadge(service.state) + '<small>' + esc(ownerLabel(service)) + '</small></div>' +
             '<dl class="service-times"><div><dt>Last run</dt><dd>' + serviceTime(service.last_started, 'Not recorded') +
             '</dd></div><div><dt>Next scheduled run</dt><dd>' + serviceTime(service.next_scheduled_run, 'Not scheduled') +
             '</dd></div></dl><div class="service-control">' + serviceControl(service) + '</div></li>';
@@ -644,8 +650,8 @@ function serviceCandidateReview(record) {
             '</pre></details>');
 }
 
-function scheduleRows() {
-    return state.schedules.map(s => row(link('schedules/' + s.id, s.definition.tool) + '<br><small>' + esc(s.definition.time + ' · ' + s.definition.zone) + '</small>', s.definition.enabled === false ? 'Paused' : esc(date(s.due)))).join('') || empty('No scheduled tasks.')
+function scheduleRows(rows = state.schedules) {
+    return rows.map(s => row(link('schedules/' + s.id, s.definition.tool) + '<br><small>' + esc(s.definition.time + ' · ' + s.definition.zone) + '</small>', s.definition.enabled === false ? 'Paused' : esc(date(s.due)))).join('') || empty('No scheduled tasks.')
 }
 
 function endpoint() {
@@ -673,7 +679,7 @@ async function manualPage(tab, project) {
         content = '<p>KI is your local AI hub on the Mac. Use it to run models, manage services and tools, and schedule work. Creator is where you review project requirements, plans, acceptance evidence, and version records.</p>' +
             '<p>Storylight is one example. The Mac studio owns its books and does the processing. The iPhone companion reads offline snapshots and can send suggestions back for review.</p>';
     } else if (active === 'find') {
-        content = '<p>' + manualLink('/creator/#/projects', 'Open projects') + '</p>' +
+        content = '<p>' + manualLink('#specs','Browse Specs') + ' to find a file by project or name. For component history, ' + manualLink('/creator/#/projects', 'Open projects') + '</p>' +
             '<ol><li>In <strong>Projects</strong>, choose your project.</li>' +
             '<li>Open <strong>Review Specs</strong> and select <strong>Project spec</strong> or the component you want to inspect. ' +
             'Look for <strong>Project revision history</strong> or the component’s revision history to read an earlier draft.</li>' +
@@ -684,7 +690,7 @@ async function manualPage(tab, project) {
             'Native app entries live in ' + manualLink('/creator/#/catalog/ios-app', 'iOS Apps') + '.</p>';
     } else if (active === 'update') {
         content = '<dl class="manual-steps">' +
-            '<dt>Project requirements</dt><dd>In <a href="#specs">Specs</a>, open the file and choose <strong>Ask KI</strong>. Discuss the change, review its acceptance criteria, and save the revision.</dd>' +
+            '<dt>Project requirements</dt><dd>In <a href="#specs">Specs</a>, choose <strong>Draft from this spec</strong> on a baseline or <strong>Edit spec</strong> on a current change. Preview the Markdown and choose <strong>Save revision</strong>.</dd>' +
             '<dt>Component spec</dt><dd>Use <strong>Edit spec → Save requirements revision</strong> where available. Use <strong>Read checkout edit</strong> to review an edit to the component’s existing source file. Start from the published catalogue entry to refine a release.</dd>' +
             '<dt>iOS app</dt><dd>In <strong>KI Catalog → iOS Apps</strong>, open the app and choose <strong>Edit draft</strong> or <strong>Edit or refine draft</strong>. Save the revision, then record build and device checks against it.</dd>' +
             '<dt>Repository-maintained spec</dt><dd>Use <a href="#about/directories">Directories</a> to find the KI checkout. Open the feature under <code>specs/</code>, edit the spec and affected plan or tasks, and review the Git diff. For an active Creator-managed revision, bring the edit through Creator review.</dd></dl>' +
@@ -713,8 +719,11 @@ async function render() {
     const [page = 'inference', id, version, selected, creatorRevision] = path();
     const workspaceMode = page === 'services' && id === 'opencode' && kiAuth.authenticated;
     document.body.classList.toggle('oc-mode', workspaceMode);
-    document.querySelector('nav').innerHTML = Object.entries(nav).map(([k, [icon, n]]) => '<a href="#' + k + '" class="' + (page === k ? 'active' : '') + '"><span>' + icon + '</span>' + n + '</a>').join('');
+    navigation(page);
     if (!kiAuth.authenticated) {
+        $('connection').textContent = 'Locked';
+        $('runtime').textContent = 'Local AI hub';
+        $('crumb').textContent = 'Workspace';
         $('app').innerHTML = '<h1>Open KI</h1>' + sec('Operator access',
             '<form id="kiUnlock"><label>KI operator key<input id="key" type="password" required></label>' +
             '<button class="primary" type="submit">Unlock KI</button></form>');
@@ -739,7 +748,7 @@ async function render() {
         const body = await changePage(id, version);
         if (seq !== generation) return;
         $('app').innerHTML = body;
-        $('connection').textContent = '● Connected';
+        $('connection').textContent = '● Hub connected';
         $('crumb').textContent = 'Workspace / Specs';
         return;
     }
@@ -747,7 +756,7 @@ async function render() {
         const body = await manualPage(id, version);
         if (seq !== generation) return;
         $('app').innerHTML = body;
-        $('connection').textContent = '● Connected';
+        $('connection').textContent = '● Hub connected';
         $('crumb').textContent = 'Workspace / About & Manual';
         return;
     }
@@ -797,9 +806,11 @@ async function render() {
     if (seq !== generation) return;
     state = snapshot;
     const s = state.service;
-    $('connection').textContent = '● Connected';
-    $('crumb').textContent = 'Workspace / ' + (nav[page]?.[1] || 'Overview');
-    let title = nav[page]?.[1] || 'Overview',
+    $('runtime').innerHTML = '<small>Inference · ' + esc(runtimeName(s.runtime)) + '</small>' +
+        esc(isRunning(s) ? s.model || 'Running' : serviceLabels[s.state] || 'Unknown');
+    $('connection').textContent = '● Hub connected';
+    $('crumb').textContent = 'Workspace / ' + (nav[page] || 'Overview');
+    let title = nav[page] || 'Overview',
         body = '';
     if (page === 'evaluations') {
         const report = await evaluationReport();
@@ -812,16 +823,9 @@ async function render() {
         inferenceWorkspace.mount($('app'), snapshot, profiles);
         return;
     } else if (page === 'overview') {
-        const services = serviceStatusItems();
-        const metrics = [
-            ['Running services', services.filter(item => ['ready','external'].includes(item.state)).length],
-            ['Queued requests', state.queue.filter(i => i.state !== 'running').length],
-            ['Enabled schedules', state.schedules.filter(i => i.definition.enabled !== false).length]
-        ];
-        body = '<div class="metrics">' + metrics.map(([n, v]) => '<div class="metric">' + esc(n) + '<strong>' + v + '</strong></div>').join('') + '</div>' + sec('Services', serviceRows(services)) + '<div class="grid">' + sec('Recent runs', runRows(state.runs.slice(0, 4))) + sec('Upcoming tasks', scheduleRows()) + '</div>' + endpoint();
+        body = overviewPage();
     } else if (page === 'services' && !id) {
-        body = actions(link('specs/new/component=service', 'Create service'), btn('Lock KI in this browser', 'lock')) +
-            sec('Registered services', serviceRows(serviceStatusItems())) + endpoint()
+        body = serviceDirectory();
     } else if (page === 'services' && id === 'learning' && state.learning) {
         const service = serviceStatusItems().find(item => item.id === 'learning');
         title = service.name;
@@ -846,7 +850,7 @@ async function render() {
         } else if (service.can_launch !== false && ['stopped', 'failed'].includes(service.state)) {
             controls.push(btn('Start service', 'managedStart', true));
         }
-        body = sec('Managed service', row('Status', serviceBadge(service.state) + serviceReason(service)) + row('Last run', serviceTime(service.last_started, 'Not recorded')) + row('Version', 'v' + esc(service.version)) + row('Listener', esc(service.owner || '—') + ' ' + esc(service.pid || '')) + row('Address', esc(service.address || '127.0.0.1:' + service.port)) + (service.reason ? '' : row('Workspace', '<code>' + esc(service.workspace) + '</code>')) + actions(...controls,...(service.workflow?.mode==='graph'?[btn('Run service workflow','serviceWorkflowRun')]:[])) + (service.versions.length > 1 ? '<label>Restore prior version<select id="serviceVersion">' + service.versions.filter(v=>v!==service.version).map(v=>'<option>'+esc(v)+'</option>').join('') + '</select></label>' + btn('Roll back', 'managedRollback') : '')) + sec('Definition spec',specForm('managedSpec',service.spec,true)+'<details><summary>Generated Markdown</summary><pre>'+esc(service.spec?.markdown||'')+'</pre></details>') + sec('Operator workflow',workflowEditor(service.workflow,'managed:'+id)+actions(btn('Save as new service version','managedDefinitionSave'))) + sec('Workflow input',input('Input · JSON','workflowInput','{}',true));
+        body = sec('Managed service', row('Status', serviceBadge(service.state) + serviceReason(service)) + row('Last run', serviceTime(service.last_started, 'Not recorded')) + row('Version', 'v' + esc(service.version)) + row('Listener', esc(service.owner || '—') + ' ' + esc(service.pid || '')) + row('Address', esc(service.address || '127.0.0.1:' + service.port)) + (service.reason ? '' : row('Workspace', '<code>' + esc(service.workspace) + '</code>')) + actions(...controls,...(service.workflow?.mode==='graph'?[btn('Run service workflow','serviceWorkflowRun')]:[])) + (service.versions.length > 1 ? '<label>Restore prior version<select id="serviceVersion">' + service.versions.filter(v=>v!==service.version).map(v=>'<option>'+esc(v)+'</option>').join('') + '</select></label>' + btn('Roll back', 'managedRollback') : '')) + '<details class="ki-device"><summary>Definition and workflow</summary>' + sec('Definition spec',specForm('managedSpec',service.spec,true)+'<details><summary>Generated Markdown</summary><pre>'+esc(service.spec?.markdown||'')+'</pre></details>') + sec('Operator workflow',workflowEditor(service.workflow,'managed:'+id)+actions(btn('Save as new service version','managedDefinitionSave'))) + '</details>' + sec('Workflow input',input('Input · JSON','workflowInput','{}',true));
     } else if (page === 'apps' || (page === 'services' && ['xcode', 'vscode'].includes(id))) {
         const apps = state.applications.filter(app => app.id !== 'opencode');
         const app = apps.find(item => item.id === id);
@@ -855,8 +859,7 @@ async function render() {
             body = sec('Application status', row('Status', app.reason ? serviceBadge(app.state) + serviceReason(app) : badge(app.state)) +
                 row('Process IDs', esc(app.pids.join(', ') || '—')) + (app.reason ? '' : row('Application', esc(app.path))));
         } else {
-            body = sec('Detected applications', apps.map(item =>
-                row(link('apps/' + item.id, item.name), item.reason ? serviceBadge(item.state) + serviceReason(item) : badge(item.state))).join(''));
+            body = appDirectory(apps);
         }
     } else if (page === 'services') {
         title = runtimeName(s.runtime);
@@ -983,6 +986,7 @@ async function render() {
         body = sec('Daily task', '<label>Published tool version<select id="target">' + state.tools.filter(t => t.active).map(t => '<option value="' + esc(t.id) + '/' + (d.tool === t.id ? d.v : t.active) + '" ' + (d.tool === t.id ? 'selected' : '') + '>' + esc(t.id) + ' · v' + (d.tool === t.id ? d.v : t.active) + '</option>').join('') + '</select></label>' + input('Local time · HH:MM', 'clock', d.time || '09:00') + input('Time zone', 'zone', d.zone || Intl.DateTimeFormat().resolvedOptions().timeZone) + input('Input · JSON', 'args', pretty(d.input || {}), true) + check('Enabled', 'enabled', d.enabled !== false) + check('Run once after missed occurrences', 'catchup', d.missed !== 'skip') + actions(btn('Preview next run', 'preview'), btn('Save schedule', 'schedule', true)) + (selected ? row('Combined pending occurrences', selected.pending) : ''))
     }
     if (seq === generation) {
+        if (id && nav[page]) $('crumb').innerHTML = link(page,nav[page]) + ' / ' + esc(title);
         $('app').innerHTML = '<h1>' + esc(title) + '</h1>' + body;
         drawWorkflow();
         if ($('candidateSpecName')) candidateBaseline = JSON.stringify(candidateEdits());
@@ -1240,10 +1244,27 @@ document.addEventListener('submit', e => {
 document.addEventListener('pointerdown',e=>{const title=e.target.closest('[data-drag]');if(title&&!e.target.closest('button'))draggingWorkflowNode={id:title.dataset.drag,dx:e.clientX,dy:e.clientY};});
 document.addEventListener('pointermove',e=>{if(!draggingWorkflowNode||!editingWorkflow)return;const node=editingWorkflow.nodes.find(n=>n.id===draggingWorkflowNode.id);if(!node)return;const dx=e.clientX-draggingWorkflowNode.dx,dy=e.clientY-draggingWorkflowNode.dy;node.x=Math.max(0,Math.round(node.x+dx));node.y=Math.max(0,Math.round(node.y+dy));draggingWorkflowNode.dx=e.clientX;draggingWorkflowNode.dy=e.clientY;const el=document.querySelector('.wf-node[data-wfnode="'+CSS.escape(node.id)+'"]');if(el){el.style.left=node.x+'px';el.style.top=node.y+'px';}drawWorkflow();});
 document.addEventListener('pointerup',()=>draggingWorkflowNode=null);
-window.addEventListener('hashchange', () => render().catch(failure));
+// Store only navigation metadata. In particular, never serialize form inputs.
+history.scrollRestoration = 'manual';
+document.addEventListener('click', event => {
+    const anchor = event.target.closest('a[href^="#"]');
+    if (anchor && !event.defaultPrevented) history.replaceState({y:scrollY, focus:anchor.hash}, '');
+});
+window.addEventListener('hashchange', async () => {
+    const target = location.hash, back = history.state;
+    try {
+        await render();
+        if (target !== location.hash) return;
+        const focus = back?.focus && Array.from($('app').querySelectorAll('a')).find(a=>a.hash===back.focus);
+        const heading = $('app').querySelector('h1');
+        if (heading) heading.tabIndex = -1;
+        (focus || heading)?.focus({preventScroll:true});
+        scrollTo(0,back?.y || 0);
+    } catch (error) { failure(error); }
+});
 kiAuth.prepare().then(render).catch(failure);
 setInterval(() => {
     const [p, id] = path();
-    if (!p || p === 'evaluations' || p === 'inference' || p === 'specs' || p === 'about' || !kiAuth.authenticated || document.hidden || document.activeElement?.matches('input,select,textarea,button') || $('filter')?.value && val('filter') !== 'all') return;
+    if (!p || p === 'evaluations' || p === 'inference' || p === 'specs' || p === 'about' || !kiAuth.authenticated || document.hidden || document.activeElement?.matches('input,select,textarea,button,#app a') || $('app').querySelector('details[open]') || $('filter')?.value && val('filter') !== 'all') return;
     if (p === 'runs' || (!id && !['builder', 'serviceBuilder'].includes(p))) render().catch(failure)
 }, 3500);

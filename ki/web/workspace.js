@@ -1,0 +1,99 @@
+'use strict';
+
+// Keep the page links native so open-in-tab, history and keyboard navigation agree.
+const areas = [
+    ['Workspace', ['overview', 'specs', 'creator']],
+    ['Model lab', ['inference', 'models', 'evaluations']],
+    ['Automation', ['tools', 'schedules', 'runs']],
+    ['System', ['services', 'apps', 'about']]
+];
+const symbols = {
+    overview:'M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z',
+    specs:'M6 3h8l5 5v13H6z M14 3v6h5 M9 13h7m-7 4h5',
+    creator:'M3 6h7l2 3h9v11H3z M3 10h18',
+    inference:'M2 12h4l3-8 5 16 3-8h5',
+    models:'M12 2 2 7l10 5 10-5z M2 12l10 5 10-5 M2 17l10 5 10-5',
+    evaluations:'M4 4v16h17 M9 15v-4m5 4V6m5 9V9',
+    tools:'M7 4H3v6h6V4z M15 4h6v6h-6z M3 15h6v6H3z M15 18h6m-3-3v6',
+    schedules:'M12 3a9 9 0 1 0 .01 0 M12 7v6l4 2',
+    runs:'M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11',
+    services:'M3 4h18v6H3z M3 14h18v6H3z M7 7h1m-1 10h1',
+    apps:'M2 4h20v13H2z M12 17v4m-4 0h8 M7 8l2 2-2 2m5 0h4',
+    about:'M12 3a9 9 0 1 0 .01 0 M12 11v5m0-9v.5'
+};
+function navigation(page) {
+    const menu = $('navigation');
+    if (!menu.children.length) menu.innerHTML = areas.map(([group, keys]) =>
+        '<small>' + group + '</small>' + keys.map(key =>
+            '<a href="#' + key + '"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="' +
+            symbols[key] + '"/></svg>' + esc(nav[key]) + '</a>').join('')).join('');
+    for (const anchor of menu.children) {
+        if (anchor.hash === '#' + page) anchor.setAttribute('aria-current','page');
+        else anchor.removeAttribute('aria-current');
+    }
+    $('lock').hidden = !kiAuth.authenticated;
+}
+function views(items, active) {
+    return '<div class="ki-views">' + items.map(([id, title]) =>
+        '<a href="#' + esc(id) + '"' + (id === active ? ' aria-current="page"' : '') + '>' +
+        esc(title) + '</a>').join('') + '</div>';
+}
+const isRunning = s => ['ready','external'].includes(s.state);
+const needsAttention = s => ['failed','conflict','unhealthy'].includes(s.state) ||
+    (s.state === 'unavailable' && (s.desired === 'running' || s.last_started || s.adapter === 'managed'));
+
+function overviewPage() {
+    const services = serviceStatusItems();
+    const issues = services.filter(needsAttention);
+    const live = services.filter(isRunning).length;
+    const scheduled = state.schedules.filter(s => s.definition.enabled !== false).sort((a,b)=>a.due-b.due);
+    const title = issues.length ? issues.length + (issues.length === 1 ? ' service needs attention' : ' services need attention') :
+        'No service alerts';
+    const subtitle = issues.length ? esc(issues.slice(0,3).map(s=>s.name).join(' · ')) :
+        'Last checked ' + esc(new Date().toLocaleTimeString());
+    const queued = state.queue.filter(i=>i.state!=='running').length;
+    const hero = '<div class="ki-health"><a class="ki-gauge" href="#services?view=running" style="--share:' +
+        (100*live/services.length) + '%"><strong>' + live + '/' + services.length + '</strong>running</a>' +
+        '<div><small>Service health</small><h2>' + title + '</h2><p>' + subtitle + '</p>' +
+        link(issues.length ? 'services?view=attention' : 'services',issues.length ? 'Review services →' : 'All services →') +
+        '</div><div class="ki-totals">' + link('runs', queued + ' queued request' + (queued === 1 ? '' : 's')) +
+        link('schedules?view=enabled', scheduled.length + ' enabled schedule' + (scheduled.length === 1 ? '' : 's')) + '</div></div>';
+    return hero + '<div class="grid">' + sec('Recent runs',runRows(state.runs.slice(0,3)) + link('runs','Run history →')) +
+        sec('Upcoming tasks',(scheduled.length ? scheduleRows(scheduled.slice(0,3)) : empty('No enabled schedules.')) +
+        link('schedules','All schedules →')) + '</div>' + sec('Services', serviceRows(services)) + endpoint();
+}
+function ownerLabel(service) {
+    if (!service.adapter) return 'Runs with KI';
+    if (service.state === 'external' || service.ownership === 'reused') return 'External';
+    if (service.owned) return 'Managed by KI';
+    return service.state === 'stopped' ? 'Stopped' : 'Ownership unverified';
+}
+function serviceDirectory() {
+    const services = serviceStatusItems();
+    const options = routeOptions();
+    const filter = options.get('view');
+    const list = filter === 'running' ? services.filter(isRunning) :
+        filter === 'attention' ? services.filter(needsAttention) : services;
+    const selected = list.find(s=>s.id === options.get('inspect')) || list.find(needsAttention) || list[0];
+    const tabs = views([['services','All'],['services?view=running','Running'],
+        ['services?view=attention','Needs attention'],['apps','Development Apps']],
+        filter ? 'services?view='+filter : 'services');
+    const detail = selected ? '<div class="ki-inspector"><small>Service inspector</small><h2>' +
+        esc(selected.name) + '</h2>' + serviceBadge(selected.state) + '<p>' + esc(ownerLabel(selected)) + '</p>' +
+        '<p>' + esc(selected.reason || selected.detail || selected.address || '') + '</p>' +
+        (selected.reason ? '<p>Check host access and refresh before taking action.</p>' : '') +
+        (selected.id === 'creator' ? '<a href="/creator/#/projects">Open Creator →</a>' :
+            selected.id === 'learning' && !selected.adapter ? '<a href="/learning/">Open Learning →</a>' :
+            link('services/'+selected.id,'View details →')) + '</div>' : '';
+    return '<div class="ki-bar">' + tabs + link('specs/new/component=service','Create service') +
+        '</div>' + sec('Registered services', detail + (list.length ? serviceRows(list,selected) :
+            empty('No services match this view.'))) + endpoint();
+}
+function appDirectory(apps) {
+    return views([['services','Services'],['apps','Development Apps']], 'apps') +
+        sec('Detected applications', apps.map(app=>'<details class="ki-device"><summary>' +
+        esc(app.name) + ' ' + serviceBadge(app.state) + '</summary><p>' +
+        esc(app.reason || app.path || 'Path unavailable') + '</p>' +
+        (app.pids.length ? '<p>Process IDs · ' + esc(app.pids.join(', ')) + '</p>' : '') +
+        link('apps/'+app.id,'Application status →') + '</details>').join(''));
+}
