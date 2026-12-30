@@ -2,6 +2,7 @@
 
 import time
 
+from . import runtime_catalog
 from .service import models, validate_context
 
 STAGES = {"spec": "Spec discussion and revision", "task": "Task planning",
@@ -40,7 +41,8 @@ def record(project, cycle, job, key, budget):
 def view(hub):
     status = hub.service.status()
     return {"stages": STAGES, "assignments": assignments(hub),
-            "models": [{"id": key, "available": bool(path and path.is_file())}
+            "models": [{"id": key, "available": bool(path and path.is_file()),
+                        "runtime": runtime_catalog.runtime(path) if path else None}
                        for key, path in sorted(models.items())],
             "active": {"model": status.get("model"), "context": status.get("active_context")}}
 

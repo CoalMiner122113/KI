@@ -37,7 +37,9 @@ def exercise(page, fixture):
 
     def narrow():
         page.set_viewport_size({"width": 390, "height": 844})
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.url
+        # Allow Chromium to recompute sticky positioning after the viewport change.
+        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        assert page.evaluate("innerWidth === 390 && document.documentElement.scrollWidth <= innerWidth"), page.url
         page.set_viewport_size({"width": 1212, "height": 799})
 
     def button(title):
@@ -88,8 +90,11 @@ def exercise(page, fixture):
     button("Draft")
     page.locator("#toolId").wait_for()
     assert page.locator("#sample").input_value() != page.locator("#args").input_value()
+    page.locator("#toolSpecPermissions").fill('["model:infer"]')
     button("Checks")
     page.locator("#sample").wait_for()
+    assert "Grant model:infer" in page.locator("#grant-diff").inner_text()
+    assert "model:infer" not in fixture.hub.definition("sum-values", 0)["spec"]["permissions"]
     button("Workflow")
     page.locator("#wfCanvas").wait_for()
     button("Versions")
@@ -206,6 +211,8 @@ def exercise(page, fixture):
     capture("evaluations")
     narrow()
     visit("creator/#/models", ".assignment")
+    page.locator("#assignment-filter").fill("fixture local llama")
+    assert page.locator("#creator-model-task option[value=fixture-missing]").get_attribute("hidden") is not None
     page.locator("#creator-model-task").select_option(value="fixture-local")
     assert "Task planning" in page.locator("#assignment-status").inner_text()
     button("Discard changes")

@@ -1225,8 +1225,14 @@ async function navigate() {
         const settings = await api('models');
         if (session !== navigation) return;
         modelSettings = settings;
-        const choices = [['', 'Use active KI model'], ...settings.models.map(model =>
-            [model.id, model.id + (model.available ? '' : ' · unavailable')])];
+        const choices = [['', 'Use active KI model'], ...settings.models.map(model => {
+            const runtime = {ki:'llama.cpp',unsloth:'Unsloth',omlx:'oMLX'}[model.runtime];
+            return [model.id, [model.id,runtime,model.available ? '' : 'unavailable'].filter(Boolean).join(' · ')];
+        })];
+        // Preserve pins that have disappeared from inventory until explicitly reassigned.
+        for (const pin of Object.values(settings.assignments)) {
+            if (pin?.model && !choices.some(([id])=>id===pin.model)) choices.push([pin.model, pin.model+' · unavailable']);
+        }
         const stageRows = Object.entries(settings.stages).map(([key, label]) => {
             const assigned = settings.assignments[key];
             return '<div class="assignment" data-stage="'+key+'"><strong>'+esc(label)+'</strong>'+
@@ -1238,11 +1244,15 @@ async function navigate() {
             '<p>New runs use these assignments. KI loads the stage model when it reaches the front of the inference queue.</p>' +
             (settings.active.model ? entry('Active in KI', settings.active.model +
                 (settings.active.context ? ' · ' + settings.active.context + ' tokens' : '')) : '') +
+            field('Filter models and runtimes', 'assignment-filter') +
             stageRows + '<p id="assignment-status" role="status"></p>' +
             actions(action('Save model assignments', 'save-creator-models', true),action('Discard changes','reset-assignments'),
                 '<a href="/#models">Model inventory →</a>') +
             '<p id="model-save-status" role="status"></p></div>';
-        document.querySelector('.assignments').oninput=()=>{ $('model-save-status').textContent=''; assignmentSummary(); };
+        document.querySelector('.assignments').oninput=()=>{
+            $('model-save-status').textContent='';
+            assignmentSummary();
+        };
         assignmentSummary();
         return;
     }
@@ -1270,7 +1280,7 @@ async function navigate() {
             '<h2>Recently updated</h2>'+(projects.map(project=>
                 '<div class="project-card"><div><a href="'+route(project.id,'review','project-spec')+'">'+esc(project.title)+'</a>'+
                 '<small>'+esc(new Date(project.updated*1000).toLocaleString())+'</small></div>'+
-                '<span>'+esc(project.stage || project.phase || 'Project workspace')+'</span>'+
+                '<span>'+esc(project.stage || [project.phase,project.last_stage].filter(Boolean).join(' · ') || 'Project workspace')+'</span>'+
                 '<a href="/#specs/chat/'+esc(new URLSearchParams({project:project.id}))+'">Chat →</a></div>').join('') ||
                 '<p>Create a project to start its first spec.</p>')+
             '<details class="ki-device"><summary>Project checkout settings</summary><code>'+esc(location.root)+'</code>'+
@@ -1328,10 +1338,16 @@ function showContractResult(report) {
 }
 
 function assignmentSummary() {
+    const words=$('assignment-filter').value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
     const changed=[];
     for (const [key,label] of Object.entries(modelSettings.stages)) {
         const before=modelSettings.assignments[key];
-        const model=$('creator-model-'+key).value;
+        const picker=$('creator-model-'+key);
+        for (const option of picker.options) {
+            const name=option.text.toLowerCase().replace(/[^a-z0-9]/g,'');
+            option.hidden=Boolean(option.value && !option.selected && !words.every(word=>name.includes(word)));
+        }
+        const model=picker.value;
         const tokens=$('creator-context-'+key);
         tokens.disabled=!model;
         const dirty=model!==(before?.model || '') || (model && Number(tokens.value)!==before?.context);

@@ -135,7 +135,7 @@ function evaluationWorkspace(root, snapshot, report, requested) {
                <span aria-label="${trialsLabel(c.count)}">${c.count}</span></button>` : '').join('');
     }
     root.innerHTML = `<div class="ev" id="ev-root"><div class="ev-head"><div><small>MODEL LAB　/　<span id="ev-version"></span></small>
-        <h1>Evaluations</h1></div><a href="#inference">Inference ↗</a></div>
+        <h1>Evaluations</h1></div><a href="#inference">Inference →</a></div>
         <div class="ki-bar ev-switch"><div class="ki-views" aria-label="Evaluation views">
         <button data-view="compare" aria-pressed="true">Compare</button>
         <button data-view="plan" aria-pressed="false">Plan trials</button>

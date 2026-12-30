@@ -97,7 +97,28 @@ async function publishPanel(id,version,initial) {
         link('runs?'+new URLSearchParams({tool:id,v:version}),'View runs →')+'</section></div>';
     wirePayload(definition);
 }
+function compareAccess(published) {
+    const before = published?.spec?.permissions || [];
+    let after;
+    try { after = JSON.parse(val('toolSpecPermissions')); } catch { /* checked below */ }
+    if (!Array.isArray(after) || !after.every(value => typeof value === 'string')) {
+        $('grant-diff').textContent='Enter a JSON array of permission names.';
+        return;
+    }
+    const changes = [
+        ...after.filter(value=>!before.includes(value)).map(value=>'Grant '+value),
+        ...before.filter(value=>!after.includes(value)).map(value=>'Remove '+value)
+    ];
+    if (Boolean(published?.network) !== $('network').checked)
+        changes.push($('network').checked ? 'Allow outbound network' : 'Disable outbound network');
+    if (Boolean(published?.sensitive) !== $('sensitive').checked)
+        changes.push($('sensitive').checked ? 'Keep payloads in memory' : 'Store payloads on disk');
+    $('grant-diff').textContent=changes.join(' · ') || 'No access changes';
+}
+
 function wireTool(id,definition) {
+    for (const key of ['toolSpecPermissions','network','sensitive']) $(key).oninput=()=>compareAccess(definition);
+    compareAccess(definition);
     $('tool-tabs').onclick=event=>{
         const panel=event.target.dataset.panel;
         if (!panel) return;

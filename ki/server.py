@@ -483,7 +483,8 @@ class Handler(BaseHTTPRequestHandler):
                 if parse_qs(urlsplit(self.path).query).get("summary") == ["1"]:
                     return self.reply(h.rows(
                         "SELECT id,title,updated,json_extract(body,'$.job.stage') AS stage, "
-                        "json_extract(body,'$.solution.stage') AS phase FROM creator_projects "
+                        "json_extract(body,'$.solution.run.status') AS phase, "
+                        "json_extract(body,'$.solution.run.events[#-1].stage') AS last_stage FROM creator_projects "
                         "WHERE json_extract(body,'$.archived') IS NULL ORDER BY updated DESC"
                     ))
                 return self.reply(creator.projects(h, archived=parse_qs(urlsplit(self.path).query).get("archived") == ["1"]))

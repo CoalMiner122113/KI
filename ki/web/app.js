@@ -938,7 +938,14 @@ async function render() {
         const published = active && await api('tools/'+id+'/'+active);
         const panels = active ? {Run:'<div id="published"></div>'} : {};
         panels.Draft=edit+implementation;
-        panels.Checks=checks;
+        panels.Checks=sec(active ? 'Access changes from active v'+active : 'Requested access',
+            '<p id="grant-diff" role="status"></p>')+checks;
+        if (t.fixture && 'expected' in draft && !draft.sensitive) {
+            const checked = await api('runs/'+t.fixture.run);
+            panels.Checks+=sec('Last saved example', '<div class="ki-columns"><div>Expected<pre>'+
+                esc(pretty(draft.expected))+'</pre></div><div>Actual<pre>'+
+                esc(checked.error || pretty(checked.result))+'</pre></div></div>');
+        }
         panels.Workflow=graph;
         if (active) panels.Versions=sec('Published versions', actions(btn('Set active version','rollback'))+
             t.versions.map(v=>row(link('tools/'+id+'/'+v,'View version '+v),v===active?'Active':'Published')).join(''));
@@ -965,6 +972,9 @@ async function render() {
             if (revision?.change) body += actions(link('specs/' + revision.change + '/' + revision.revision, 'Open approved spec'));
             else if (revision) body += actions(link((r.tool === 'tool-builder' ? 'builder' : 'serviceBuilder') +
                 '/spec/' + revision.id, 'Return to spec revision ' + revision.number));
+        }
+        if (r.input != null && r.v && !['tool-builder','service-builder'].includes(r.tool)) {
+            body+= '<details class="ki-device"><summary>Recorded input</summary><pre>'+esc(r.input)+'</pre></details>';
         }
         if ('fixture_passed' in r) body+=sec('Acceptance fixture',badge(r.fixture_passed?'passed':'mismatch'));
         if (r.build_attempts?.length) body += sec('Generation attempts', r.build_attempts.map(attempt =>
@@ -1059,7 +1069,8 @@ async function handle(a) {
     if(a.startsWith('wfEdgeRemove/')){
         syncWorkflowDom();editingWorkflow.edges.splice(Number(a.slice(13)),1);drawWorkflow();return;
     }
-    if (a === 'promote' && !confirm('Save and promote this draft as a new published version?')) return;
+    if (a === 'promote' && !confirm($('grant-diff').textContent+'\nSave and promote this draft as a new published version?')) return;
+    if (a === 'rollback' && !confirm('Make v'+val('version')+' active? Existing schedules keep their pinned version.')) return;
     if (a === 'lock') {
         await kiAuth.lock();
         return render()

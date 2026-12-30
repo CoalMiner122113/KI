@@ -205,7 +205,7 @@ function draw() {
             btn('Discuss the next question','question') : '') +
         (r.approval ? row('Approved Git commit',esc(r.approval.commit)) :
             r.questions.length ? '' : !r.targets.length || !r.criteria.length ? '<p>Add a target and testable acceptance criteria before approval.</p>' :
-            btn('Request execution in chat','queue-prompt')) +
+            btn('Review for queue','queue-prompt') + '<small>Send /queue to review scope and criteria before confirming.</small>') +
         (r.approval ? btn('Refresh execution','refresh') : '') + changeJobs(r) + '</section>' : '';
     const viewer = btn('View Markdown file…','view-file') +
         '<input id="changeFile" hidden type="file" accept=".md,.markdown,text/markdown,text/plain">';

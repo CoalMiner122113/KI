@@ -26,6 +26,20 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual([(r["v"], r["active"]) for r in versions], [(2, True), (1, False)])
         self.assertEqual(set(versions[0]), {"id", "v", "active", "purpose"})
 
+    def test_project_summary_is_scoped_to_active_work(self):
+        self.request("creator/projects?summary=1", key=None, code=401)
+        self.request("creator/projects?summary=1", key="fixture-inference", code=401)
+        with self.hub.db:
+            self.hub.db.execute("""UPDATE creator_projects SET body=json_set(body,
+                '$.solution',json('{"run":{"status":"blocked","events":[{"stage":"planning"}]}}'))""")
+        record, = self.request("creator/projects?summary=1")
+        self.assertEqual((record["phase"], record["last_stage"]), ("blocked", "planning"))
+        self.assertNotIn("body", record)
+        self.assertNotIn("phase", self.request("creator/projects")[0])
+        with self.hub.db:
+            self.hub.db.execute("UPDATE creator_projects SET body=json_set(body, '$.archived', 1)")
+        self.assertEqual(self.request("creator/projects?summary=1"), [])
+
     def test_clock_change_preview_has_no_side_effects(self):
         tz = ZoneInfo("America/New_York")
         for month, day, clock, dates, offsets in (
