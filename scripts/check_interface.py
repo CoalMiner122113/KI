@@ -37,9 +37,12 @@ def exercise(page, fixture):
 
     def narrow():
         page.set_viewport_size({"width": 390, "height": 844})
-        # Allow Chromium to recompute sticky positioning after the viewport change.
+        # During resize Chromium can retain the previous scroll bounds for several frames.
+        page.evaluate("document.fonts.ready.then(() => true)")
+        page.wait_for_function("innerWidth === 390 && document.documentElement.scrollWidth <= innerWidth",
+                               timeout=2000)
         page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
-        assert page.evaluate("innerWidth === 390 && document.documentElement.scrollWidth <= innerWidth"), page.url
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.url
         page.set_viewport_size({"width": 1212, "height": 799})
 
     def button(title):
@@ -209,6 +212,7 @@ def exercise(page, fixture):
     assert page.locator("#ev-context").input_value() == context
     assert fixture.server.evaluations.view()["runs"] == []
     capture("evaluations")
+    narrow()
     narrow()
     visit("creator/#/models", ".assignment")
     page.locator("#assignment-filter").fill("fixture local llama")

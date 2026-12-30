@@ -91,6 +91,7 @@
 
 /* OpenCode workspace */
 body.oc-mode {
+    min-height: 100dvh;
     --oc-bg: light-dark(#f5f7f8, #171c22);
     --oc-panel: light-dark(#ffffff, #1d242c);
     --oc-control: light-dark(#eef2f4, #262f39);
@@ -340,7 +341,7 @@ body>aside {background:#122920;overflow:auto;padding:20px 14px;scrollbar-width:t
 .host {font-size:13px;overflow-wrap:anywhere;padding:14px 10px 0}
 .host small {margin-left:0}
 main,#app,.grid>*,.row>* {min-width:0}
-#app>h1,#app>div>h1,.if-heading h1 {font-size:clamp(28px,3vw,36px);letter-spacing:-.046em}
+#app>h1,#app>div:not(.oc-top)>h1,.if-heading h1 {font-size:clamp(28px,3vw,36px);letter-spacing:-.046em}
 #app>h1 {margin:0 0 20px}
 body:not(.oc-mode) #app {padding:26px 4% 55px}
 main>header {padding:0 4%;gap:8px;flex-wrap:wrap;height:auto;min-height:58px}
