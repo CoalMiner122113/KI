@@ -229,7 +229,7 @@ async function handleServiceRow(id, action) {
 
 const chatQuery = (project, session = '') => '?' + new URLSearchParams({project, session});
 let openCodeProject = sessionStorage.kiOpenCodeProject || '';
-let openCodeStream;
+let openCodeStream, openCodeSession;
 
 function setOpenCodeProject(project, creatorProject = '', creatorRevision = '') {
     openCodeProject = sessionStorage.kiOpenCodeProject = project;
@@ -486,9 +486,50 @@ function chatQuestions(item) {
         actions(btn('Send answers', 'oc/question/' + item.id, true), btn('Dismiss', 'oc/rejectQuestion/' + item.id)) + '</div>';
 }
 
+function sessionControls(view) {
+    $('ocSend').disabled = !view.fresh || view.busy || Boolean($('ocComposer').dataset.sending);
+    $('ocCancel').disabled = !view.fresh || !view.busy;
+    for (const button of $('ocRequests').querySelectorAll('button')) button.disabled = !view.fresh;
+}
+
+function sessionStatus(view, fresh, message) {
+    view.fresh = fresh;
+    const status = $('ocStatus');
+    status.classList.toggle('oc-stale', !fresh);
+    if (status.textContent !== message) status.textContent = message;
+    sessionControls(view);
+}
+
+// A long read is already unsafe for decisions, even before it times out.
+async function sessionSnapshot(view) {
+    const read = new AbortController();
+    const cancel = () => read.abort();
+    view.signal.addEventListener('abort', cancel, {once:true});
+    const slow = setTimeout(() => {
+        if (view.current()) sessionStatus(view, false, 'Session stale · Waiting for an update. Actions paused.');
+    }, 3000);
+    const timeout = setTimeout(cancel, 10000);
+    try {
+        const response = await fetch('/api/v1/chat/session' + view.query, {signal:read.signal});
+        if (!response.ok) {
+            await response.body?.cancel();
+            throw Object.assign(Error('HTTP ' + response.status), {status:response.status});
+        }
+        return await response.json();
+    } finally {
+        clearTimeout(slow);
+        clearTimeout(timeout);
+        view.signal.removeEventListener('abort', cancel);
+    }
+}
+
 async function refreshOpenCode(session, seq) {
     const controller = new AbortController();
     openCodeStream = controller;
+    const view = openCodeSession = {
+        signal:controller.signal, query:chatQuery(openCodeProject, session), fresh:false,
+        current:() => generation === seq && !controller.signal.aborted
+    };
     let wake;
     const listen = async () => {
         const response = await fetch('/api/v1/chat/events' + chatQuery(openCodeProject, session), {
@@ -507,8 +548,8 @@ async function refreshOpenCode(session, seq) {
     while (seq === generation && $('ocTranscript')) {
         if (!document.hidden) {
             try {
-                const data = await api('chat/session' + chatQuery(openCodeProject, session));
-                if (seq !== generation) return;
+                const data = await sessionSnapshot(view);
+                if (!view.current()) return;
                 const transcript = $('ocTranscript');
                 const messages = data.messages.map(message => {
                     const parts = message.parts.map(chatPart).join('');
@@ -543,20 +584,22 @@ async function refreshOpenCode(session, seq) {
                     lastTasks = nextTasks;
                 }
                 $('ocTitle').textContent = data.session.title || 'Session';
-                $('ocStatus').textContent = data.status.message || (busy ? 'Agent working' : 'Ready for a task');
+                view.busy = busy;
+                sessionStatus(view, true, data.status.message || (busy ? 'Agent working' : 'Ready for a task'));
                 const changedTurns = data.messages.filter(({info}) => info.summary?.diffs?.length)
                     .map(({info}) => info.id + ':' + info.summary.diffs.length).join(',');
                 if (lastStatus && !busy && openCodeTab === 'diff' &&
                         (lastStatus !== 'idle' || lastChange !== changedTurns)) openCodeInspect('diff', session);
                 lastChange = changedTurns;
                 lastStatus = data.status.type;
-                $('ocSend').disabled = busy || Boolean($('ocComposer').dataset.sending);
-                $('ocCancel').disabled = !busy;
             } catch (error) {
-                if (seq !== generation) return;
-                $('ocStatus').textContent = error.message;
-                $('ocSend').disabled = true;
-                $('ocCancel').disabled = true;
+                if (!view.current()) return;
+                if (error.status === 401) {
+                    kiAuth.authenticated = false;
+                    return render();
+                }
+                const reason = error.status ? 'HTTP ' + error.status : 'Connection interrupted';
+                sessionStatus(view, false, 'Session stale · ' + reason + '. Actions paused while reconnecting.');
             }
         }
         await new Promise(resolve => {
@@ -573,6 +616,8 @@ async function refreshOpenCode(session, seq) {
 }
 
 async function handleOpenCode([, action, request, reply], session) {
+    if (['prompt','permission','question','rejectQuestion','cancel'].includes(action) &&
+        (!openCodeSession?.current() || !openCodeSession.fresh)) return;
     if (action === 'picker') return openCodeShowPicker();
     if (action === 'browse') return openCodeBrowseFolder(decodeURIComponent(request), true);
     if (action === 'choose' || action === 'choose-project') {
@@ -1250,7 +1295,11 @@ document.addEventListener('click', e => {
     const b = e.target.closest('[data-act]');
     if (b) {
         b.disabled = true;
-        handle(b.dataset.act).catch(failure).finally(() => b.disabled = false)
+        handle(b.dataset.act).catch(failure).finally(() => {
+            if (b.closest('#ocRequests') || b.id === 'ocCancel') {
+                if (b.isConnected && openCodeSession?.current()) sessionControls(openCodeSession);
+            } else b.disabled = false;
+        });
     }
 });
 document.addEventListener('change', e => {

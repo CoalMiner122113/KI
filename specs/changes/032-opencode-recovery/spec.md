@@ -1,0 +1,12 @@
+# Reliable OpenCode sessions in the KI browser
+
+Cloud 09–12 · 032-opencode-recovery · service/ki in platform/ki
+
+An operator should know when the last session view is stale, recover the right conversation and never repeat a decision by accident. Preserve the current Plan-only browser workflow, Deny and Discuss in Specs choices, explicit approvals, authentication, folder checks and revision pinning. This is a KI browser change. It does not promise faster model startup.
+
+| ID | Acceptance | Verification |
+| --- | --- | --- |
+| OC-09 | Make stale session data obvious. During a failed or stalled session read, keep the draft and last good transcript, mark them stale and suspend state-dependent writes including old permission and question actions. Recover automatically after four transient 503s. A fresh idle snapshot restores appropriate controls and removes vanished requests. | Browser fixture returns busy with a request, four 503s, then idle without that request. Check intermediate controls, exact draft, status and zero POSTs. Also cover failure on the first read and a hung read. |
+| OC-10 | Bound read retries, stop on permanent errors and prevent cross-session updates. Allow a manual refresh that issues only a read. Honor existing lock handling. Abandon obsolete timers, reads and event streams on route or workspace change. | Test sustained outage, 400, 401, 403, offline recovery, dropped stream, event bursts, a hidden tab, a late response from session A after switching to B and navigation away. Measure attempts and maximum concurrent snapshots. |
+| OC-11 | Keep prompts and decisions scoped to their original session. Double clicks, keyboard submission and event notifications must not duplicate a pending action. A failed or ambiguous write must never retry itself. Retain unsent text and newer edits. Require an explicit operator decision after fresh state before another attempt. | Count intercepted POSTs for prompt, denial, answer and dismissal. Delay success, reject, and simulate lost responses. Verify exactly one dispatch per deliberate action, no replay on reconnect and no draft or scope leak. |
+| OC-12 | Deliver reproducible browser coverage and useful operator guidance. Preserve the earlier UI-04 through UI-08 checks, especially runtime switching, lock, Back, folder identity and Creator revision. | Run the complete interface suite, new deterministic cases, keyboard and narrow layout checks, platform runner, Node checks and strict specs. Return measured results, clean candidate and Mac checklist. |
