@@ -125,12 +125,15 @@ function modelActions(model) {
         link('models?'+new URLSearchParams({relink:model.id}),'Relink file');
     return actions(preview, link('evaluations/'+model.id,'Evaluations →'));
 }
+// Keep the original bookmark values separate from the visible labels.
+const inventoryLabels = {All:'All models', Available:'File present', Missing:'File missing', Serving:'Serving now'};
 function inventoryPage() {
     const params=routeOptions();
     const repair=state.models.find(m=>m.id===params.get('relink'));
     return '<div class="ki-bar inventory-search">'+input('Search models and runtimes','inventory-query',params.get('q') || '')+
-        '<label>Show<select id="inventory-state">'+['All','Available','Missing','Serving'].map(choice=>
-            '<option '+(params.get('show')===choice?'selected':'')+'>'+choice+'</option>').join('')+'</select></label></div>'+
+        '<label>Show<select id="inventory-state">'+Object.entries(inventoryLabels).map(([value,label])=>
+            '<option value="'+value+'"'+(params.get('show')===value?' selected':'')+'>'+label+'</option>'
+        ).join('')+'</select></label></div>'+
         '<details class="ki-device" '+(repair?'open':'')+'><summary>Register or relink a model</summary>'+
         input('Model ID','artifactId',repair?.id)+input('GGUF path under /Users/Shared/Models','artifactPath')+
         btn('Verify and register','register',true)+'</details><div id="inventory"></div>';
@@ -149,10 +152,12 @@ function wireInventory() {
             const status=m.available ? 'Available' : 'Missing';
             if (!evaluationSearch(query.value,m.id+' '+runtime)) continue;
             if (filter.value!=='All' && !(filter.value==='Serving'?serving:filter.value===status)) continue;
+            const installation = m.installed ? 'Runtime installed' : 'Runtime unavailable';
+            const activity = serving ? '<strong class="ki-serving">Serving now</strong>' :
+                ['ready','stopped'].includes(state.service.state) ? 'Not serving' : 'Serving status unknown';
             rows.push({runtime,html:'<section><div class="ki-bar"><span class="ki-kicker">'+esc(runtime)+'</span>'+
-                badge(status)+(serving ? badge('Running') : '')+'</div><h2>'+link('models/'+m.id,m.id)+'</h2>'+
-                '<small>'+(!m.available ? 'Verify the local model file.' : !m.installed?'Runtime unavailable.':
-                    serving?'Serving requests':'Ready to preview')+'</small>'+modelActions(m)+'</section>'});
+                '<span class="badge">'+inventoryLabels[status]+'</span></div><h2>'+link('models/'+m.id,m.id)+'</h2>'+
+                '<small>'+installation+' · '+activity+'</small>'+modelActions(m)+'</section>'});
         }
         rows.sort((a,b)=>a.runtime.localeCompare(b.runtime));
         $('inventory').innerHTML=rows.map(r=>r.html).join('') || empty('No matching models.');

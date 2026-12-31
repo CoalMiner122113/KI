@@ -191,7 +191,8 @@ def exercise(page, fixture):
     page.get_by_text("Relink file", exact=True).click()
     page.locator("#artifactId").wait_for()
     assert page.locator("#artifactId").input_value() == "fixture-missing"
-    page.locator("#inventory-state").select_option(label="Available")
+    page.locator("#inventory-state").select_option(value="Available")
+    assert page.locator("#inventory-state option:checked").inner_text() == "File present"
     page.get_by_text("Preview in Inference", exact=True).click()
     page.locator("#if-model").wait_for()
     assert page.locator("#if-model").input_value() == "fixture-local"
