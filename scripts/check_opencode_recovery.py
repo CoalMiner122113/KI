@@ -5,6 +5,8 @@ from pathlib import Path
 import time
 from urllib.parse import parse_qs, urlsplit
 
+from playwright.sync_api import expect
+
 import check_interface as ui
 
 
@@ -270,6 +272,8 @@ def retry_policy(page):
         before = reads(page)
         page.evaluate("lab.next = 'idle'")
         retry.press("Enter")
+        # The clock controls timers, not the browser's asynchronous response body.
+        expect(page.locator("#ocStatus")).to_have_text("Ready for a task")
         assert reads(page) == before + 1 and not retry.is_visible()
         tick(page, 1800, code)
         page.evaluate("lab.burst()")
@@ -278,6 +282,7 @@ def retry_policy(page):
         assert str(code) in page.locator("#ocStatus").inner_text()
     page.evaluate("lab.next = 'idle'")
     retry.click()
+    expect(page.locator("#ocStatus")).to_have_text("Ready for a task")
     for fault in ("offline", 502, 504):
         tick(page, 1800, fault)
         stale(page)
@@ -396,7 +401,7 @@ def writes(page, fixture):
     allow(page, "prompt")
     prompt.press("Meta+Enter")
     finish(page, "prompt", 200)
-    assert prompt.input_value() == ""
+    expect(prompt).to_have_value("")
     tick(page, 1800, "busy")
 
     deny = page.get_by_role("button", name="Deny", exact=True)

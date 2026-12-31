@@ -1,6 +1,6 @@
 # Mac review for 032-opencode-recovery
 
-Pending. No item here is a Cloud 09–12 pass claim.
+The [Mac integration review](2026-12-31-mac.md) records the corrected browser test and the live checks. Final source promotion is a separate step.
 
 1. Pin the exact cloud candidate with matching Linux evidence. Fetch current main and cloud. Check ancestry against the previous annotated input and integrated main. Review changes from the synchronized base. Work in a separate clean integration checkout. Preserve later cloud commits.
 2. Run all Mac Python IDs including native listeners and sandbox cases. Check Node, syntax, specs, Chromium and the new browser tests on the final integrated revision. Record versions, commands, individual outcomes and source revisions.
