@@ -380,6 +380,7 @@ pre {white-space:pre-wrap}
     .brand {padding-bottom:6px}
     #navigation small {display:none}
     #navigation a {flex:none}
+    #navigation a:focus-visible {outline-offset:-3px}
     main>header {padding-block:9px}
     .header-tools {gap:9px;flex-wrap:wrap}
     .ki-health {padding:19px;gap:14px}

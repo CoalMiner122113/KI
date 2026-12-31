@@ -21,15 +21,37 @@ const symbols = {
     apps:'M2 4h20v13H2z M12 17v4m-4 0h8 M7 8l2 2-2 2m5 0h4',
     about:'M12 3a9 9 0 1 0 .01 0 M12 11v5m0-9v.5'
 };
+// Move only the horizontal strip. Scrolling an ancestor would compete with
+// the route handler's focus and history restoration.
+function revealNavigation() {
+    const menu = $('navigation');
+    const current = menu.querySelector('[aria-current="page"]');
+    if (!current || !menu.clientWidth || menu.scrollWidth <= menu.clientWidth) return;
+    const left = menu.getBoundingClientRect().left + menu.clientLeft;
+    const right = left + menu.clientWidth;
+    const link = current.getBoundingClientRect();
+    if (link.left < left) menu.scrollLeft += Math.floor(link.left - left);
+    else if (link.right > right) menu.scrollLeft += Math.ceil(link.right - right);
+}
+
+let navigationRoute;
 function navigation(page) {
     const menu = $('navigation');
-    if (!menu.children.length) menu.innerHTML = areas.map(([group, keys]) =>
-        '<small>' + group + '</small>' + keys.map(key =>
-            '<a href="#' + key + '"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="' +
-            symbols[key] + '"/></svg>' + esc(nav[key]) + '</a>').join('')).join('');
+    if (!menu.children.length) {
+        new ResizeObserver(revealNavigation).observe(menu);
+        menu.innerHTML = areas.map(([group, keys]) =>
+            '<small>' + group + '</small>' + keys.map(key =>
+                '<a href="#' + key + '"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="' +
+                symbols[key] + '"/></svg>' + esc(nav[key]) + '</a>').join('')).join('');
+    }
     for (const anchor of menu.children) {
         if (anchor.hash === '#' + page) anchor.setAttribute('aria-current','page');
         else anchor.removeAttribute('aria-current');
+    }
+    // A background data refresh must leave a manually scrolled menu alone.
+    if (navigationRoute !== location.hash) {
+        navigationRoute = location.hash;
+        requestAnimationFrame(revealNavigation);
     }
     $('lock').hidden = !kiAuth.authenticated;
 }
