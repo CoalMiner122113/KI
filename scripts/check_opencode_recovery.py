@@ -38,7 +38,21 @@ projectId => {
             creator_context:{project_id:projectId, project:'Fixture', revision:'synthetic-rev'}
         });
         if (name === 'diff') return Response.json([]);
-        if (name === 'events') return Response.json({});
+        if (name === 'events') {
+            const stream = new ReadableStream({
+                start(controller) {
+                    lab.burst = () => {
+                        for (let i=0; i<20; i++) controller.enqueue(new TextEncoder().encode('data: refresh\\n\\n'));
+                    };
+                    lab.drop = () => controller.close();
+                    options.signal.addEventListener('abort', () => {
+                        lab.closed = (lab.closed || 0) + 1;
+                        controller.error(options.signal.reason);
+                    }, {once:true});
+                }
+            });
+            return new Response(stream, {headers:{'Content-Type':'text/event-stream'}});
+        }
         if (name !== 'session') {
             lab.errors.push(name);
             return Response.json({}, {status:404});
@@ -46,6 +60,13 @@ projectId => {
         lab.reads.push({session, time:Date.now(), kind:lab.next});
         lab.peak = Math.max(lab.peak, ++lab.active);
         try {
+            if (lab.next === 'offline') throw new TypeError('Synthetic disconnect');
+            if (lab.next === 'late') {
+                // Even a transport that resolves after cancellation must not affect the new view.
+                options.signal.addEventListener('abort', () => lab.aborted = true, {once:true});
+                await new Promise(resolve => lab.finish = resolve);
+                return Response.json(lab.snapshot(session, 'busy'));
+            }
             if (lab.next === 'hang') await new Promise((_, reject) => {
                 options.signal?.addEventListener('abort', () => reject(options.signal.reason), {once:true});
             });
@@ -145,9 +166,110 @@ def recovery(page):
     print("OC-09 busy → 503 × 4 → idle, exact draft, vanished and retained decisions, stall and initial error passed. POSTs 0")
 
 
+def reads(page):
+    return page.evaluate("lab.reads.length")
+
+
+def retry_policy(page):
+    visit(page, "A", 503)
+    start = reads(page)
+    for index, delay in enumerate((1000, 2000, 4000, 8000, 8000)):
+        page.evaluate("lab.burst()")
+        tick(page, delay-1)
+        assert reads(page) == start + index, "Backoff bypassed"
+        tick(page, 1)
+        assert reads(page) == start + index + 1, "Scheduled retry missing"
+    stale(page)
+    times = page.evaluate("lab.reads.slice(-6).map(r=>r.time)")
+    delays = [b-a for a, b in zip(times, times[1:])]
+    assert delays == [1000, 2000, 4000, 8000, 8000], delays
+    page.evaluate("lab.burst()")
+    tick(page, 60000)
+    assert reads(page) == start + 5
+    retry = page.get_by_role("button", name="Refresh session")
+    assert retry.is_visible()
+    for code in (400, 403, 500):
+        before = reads(page)
+        page.evaluate("lab.next = 'idle'")
+        retry.press("Enter")
+        assert reads(page) == before + 1 and not retry.is_visible()
+        tick(page, 1800, code)
+        page.evaluate("lab.burst()")
+        tick(page, 60000)
+        assert reads(page) == before + 2 and retry.is_visible()
+        assert str(code) in page.locator("#ocStatus").inner_text()
+    page.evaluate("lab.next = 'idle'")
+    retry.click()
+    for fault in ("offline", 502, 504):
+        tick(page, 1800, fault)
+        stale(page)
+        tick(page, 1000, "idle")
+        assert page.locator("#ocSend").is_enabled()
+    print("OC-10 retry intervals (ms)", delays, "then stopped. Manual reads only, 400/403/500 stopped. Offline/502/504 recovered")
+
+    # The stream can accelerate a healthy poll but cannot overlap a pending read.
+    before = reads(page)
+    page.evaluate("lab.burst()")
+    tick(page, 220, "hang")
+    page.evaluate("lab.burst()")
+    tick(page, 2000)
+    assert reads(page) == before + 1 and page.evaluate("lab.active") == 1
+    tick(page, 8000)
+    tick(page, 1000, "idle")
+    page.evaluate("lab.drop()")
+    tick(page, 1800)
+    assert reads(page) == before + 3
+    page.evaluate("""() => {
+        lab.hide = hidden => {
+            Object.defineProperty(document, 'hidden', {configurable:true, value:hidden});
+            document.dispatchEvent(new Event('visibilitychange'));
+        };
+        lab.hide(true);
+    }""")
+    before = reads(page)
+    tick(page, 60000)
+    assert reads(page) == before
+    page.evaluate("lab.hide(false)")
+    tick(page, 1800)
+    assert reads(page) > before and page.evaluate("lab.peak") == 1
+    print("OC-10 maximum concurrent active snapshots 1. Burst, dropped stream, simulated hidden tab passed")
+
+
+def navigate(page):
+    tick(page, 1800, "late")
+    page.locator("#ocPrompt").fill("Draft A")
+    closed = page.evaluate("lab.closed")
+    visit(page, "B", "idle")
+    page.locator("#ocPrompt").fill("Draft B")
+    assert page.evaluate("lab.aborted && lab.closed") == closed + 1
+    page.evaluate("lab.finish()")
+    assert page.locator("#ocTitle").inner_text() == "Session B"
+    assert page.locator("#ocPrompt").input_value() == "Draft B"
+    assert "Transcript B" in page.locator("#ocTranscript").inner_text()
+    assert not page.locator("#ocRequests button").count()
+    tick(page, 1800, 503)
+    before = reads(page)
+    page.evaluate("location.hash = 'overview'")
+    page.locator(".ki-health").wait_for()
+    tick(page, 30000)
+    assert reads(page) == before
+    assert page.evaluate("lab.closed") == closed + 2
+    visit(page, "A", "idle")
+    assert page.locator("#ocPrompt").input_value() == "Draft A"
+    tick(page, 1800, 401)
+    page.locator("#kiUnlock").wait_for()
+    before = reads(page)
+    tick(page, 30000)
+    assert reads(page) == before and not page.locator("#ocPrompt").count()
+    assert page.evaluate("lab.posts.length") == 0
+    print("OC-10 late A ignored in B, navigation cancelled backoff and streams, 401 locked. POSTs 0")
+
+
 def exercise(page, fixture):
     unexpected = setup(page, fixture)
     recovery(page)
+    retry_policy(page)
+    navigate(page)
     assert not unexpected and not page.evaluate("lab.errors")
 
 

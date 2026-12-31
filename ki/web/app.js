@@ -229,9 +229,10 @@ async function handleServiceRow(id, action) {
 
 const chatQuery = (project, session = '') => '?' + new URLSearchParams({project, session});
 let openCodeProject = sessionStorage.kiOpenCodeProject || '';
-let openCodeStream, openCodeSession;
+let openCodeSession;
 
 function setOpenCodeProject(project, creatorProject = '', creatorRevision = '') {
+    openCodeSession?.close();
     openCodeProject = sessionStorage.kiOpenCodeProject = project;
     sessionStorage.kiOpenCodeCreatorProject = creatorProject;
     sessionStorage.kiOpenCodeCreatorRevision = creatorRevision;
@@ -382,6 +383,7 @@ async function openCodePage(session, runtime) {
     const center = '<div class="oc-center">' + (session ?
         '<div class="oc-panel-head oc-session-head"><div><h2 id="ocTitle">' + esc(active?.title || 'Session') + '</h2>' +
         '<p id="ocStatus" role="status">Loading session…</p></div>' +
+        '<button id="ocRefresh" type="button" hidden>Refresh session</button>' +
         (buildRevision ? link('serviceBuilder/spec/' + buildRevision, 'Return to service spec') : '') + '</div>' +
         '<div id="ocTranscript" class="oc-transcript" aria-label="Agent activity"></div>' +
         '<div id="ocRequests" class="oc-requests" aria-live="polite"></div>' + composer :
@@ -503,7 +505,11 @@ function sessionStatus(view, fresh, message) {
 // A long read is already unsafe for decisions, even before it times out.
 async function sessionSnapshot(view) {
     const read = new AbortController();
-    const cancel = () => read.abort();
+    const cancel = () => {
+        clearTimeout(slow);
+        clearTimeout(timeout);
+        read.abort();
+    };
     view.signal.addEventListener('abort', cancel, {once:true});
     const slow = setTimeout(() => {
         if (view.current()) sessionStatus(view, false, 'Session stale · Waiting for an update. Actions paused.');
@@ -512,7 +518,7 @@ async function sessionSnapshot(view) {
     try {
         const response = await fetch('/api/v1/chat/session' + view.query, {signal:read.signal});
         if (!response.ok) {
-            await response.body?.cancel();
+            response.body?.cancel().catch(() => {});
             throw Object.assign(Error('HTTP ' + response.status), {status:response.status});
         }
         return await response.json();
@@ -523,96 +529,145 @@ async function sessionSnapshot(view) {
     }
 }
 
-async function refreshOpenCode(session, seq) {
+function refreshOpenCode(session, seq) {
     const controller = new AbortController();
-    openCodeStream = controller;
+    const signal = controller.signal;
+    const route = location.hash;
+    const delays = [1000, 2000, 4000, 8000, 8000];
+    const refresh = $('ocRefresh');
+    let timer, reading = false, stopped = false, accelerated = false, failures = 0;
     const view = openCodeSession = {
-        signal:controller.signal, query:chatQuery(openCodeProject, session), fresh:false,
-        current:() => generation === seq && !controller.signal.aborted
+        signal, query:chatQuery(openCodeProject, session), fresh:false,
+        current:() => generation === seq && !signal.aborted && location.hash === route,
+        close() {
+            clearTimeout(timer);
+            controller.abort();
+        }
     };
-    let wake;
-    const listen = async () => {
-        const response = await fetch('/api/v1/chat/events' + chatQuery(openCodeProject, session), {
-            signal: controller.signal
-        });
-        if (!response.ok) return;
+
+    function schedule(ms) {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            timer = null;
+            accelerated = false;
+            poll();
+        }, ms);
+    }
+
+    // A notification can shorten one healthy polling interval. It never starts
+    // a second read, rearms a stopped session or changes an outage deadline.
+    function wake() {
+        if (!view.current() || stopped || reading || failures || accelerated || document.hidden) return;
+        accelerated = true;
+        schedule(220);
+    }
+
+    async function listen() {
+        const response = await fetch('/api/v1/chat/events' + view.query, {signal});
+        if (!response.ok || !view.current()) return;
         const reader = response.body.getReader();
         try {
-            while (!(await reader.read()).done) wake?.();
+            while (!(await reader.read()).done) wake();
         } finally {
             reader.releaseLock();
         }
-    };
-    listen().catch(() => {}); // Periodic snapshots also reconnect the transcript after a dropped stream.
-    let lastTranscript = '', lastRequests = '', lastTasks = '', lastStatus = '', lastChange = '';
-    while (seq === generation && $('ocTranscript')) {
-        if (!document.hidden) {
-            try {
-                const data = await sessionSnapshot(view);
-                if (!view.current()) return;
-                const transcript = $('ocTranscript');
-                const messages = data.messages.map(message => {
-                    const parts = message.parts.map(chatPart).join('');
-                    const error = message.info.error;
-                    if (!parts && !error) return '';
-                    return '<div class="oc-message" data-role="' + esc(message.info.role) + '"><strong>' + (message.info.role === 'user' ? 'Task' : 'OpenCode') +
-                        '</strong>' + parts + (error ? '<pre>' + esc(error.data?.message || error.name) + '</pre>' : '') + '</div>';
-                }).join('') || empty('Send a prompt to begin.');
-                if (lastTranscript !== messages) {
-                    const expanded = [...transcript.querySelectorAll('details[open]')].map(el => el.dataset.part);
-                    const atBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 50;
-                    transcript.innerHTML = messages;
-                    transcript.querySelectorAll('details').forEach(el => el.open = expanded.includes(el.dataset.part));
-                    if (atBottom) transcript.scrollTop = transcript.scrollHeight;
-                    lastTranscript = messages;
-                }
-                const requests = data.permissions.map(item => '<div class="oc-request"><strong>Permission requested · ' +
-                    esc(item.permission) + '</strong><pre>' + esc(pretty({
-                        patterns: item.patterns, details: item.metadata
-                    })) + '</pre>' +
-                    actions('<a href="' + esc($('ocAsk').hash) + '">Discuss in Specs</a>', btn('Deny', 'oc/permission/' + item.id + '/reject')) +
-                    '</div>').join('') + data.questions.map(chatQuestions).join('');
-                if (requests !== lastRequests) {
-                    $('ocRequests').innerHTML = requests;
-                    lastRequests = requests;
-                }
-                const busy = data.status.type !== 'idle';
-                const nextTasks = JSON.stringify(data.tasks || []);
-                openCodeTasks = data.tasks || [];
-                if (nextTasks !== lastTasks) {
-                    renderOpenCodeTasks();
-                    lastTasks = nextTasks;
-                }
-                $('ocTitle').textContent = data.session.title || 'Session';
-                view.busy = busy;
-                sessionStatus(view, true, data.status.message || (busy ? 'Agent working' : 'Ready for a task'));
-                const changedTurns = data.messages.filter(({info}) => info.summary?.diffs?.length)
-                    .map(({info}) => info.id + ':' + info.summary.diffs.length).join(',');
-                if (lastStatus && !busy && openCodeTab === 'diff' &&
-                        (lastStatus !== 'idle' || lastChange !== changedTurns)) openCodeInspect('diff', session);
-                lastChange = changedTurns;
-                lastStatus = data.status.type;
-            } catch (error) {
-                if (!view.current()) return;
-                if (error.status === 401) {
-                    kiAuth.authenticated = false;
-                    return render();
-                }
-                const reason = error.status ? 'HTTP ' + error.status : 'Connection interrupted';
-                sessionStatus(view, false, 'Session stale · ' + reason + '. Actions paused while reconnecting.');
-            }
-        }
-        await new Promise(resolve => {
-            const timer = setTimeout(resolve, 1800);
-            wake = () => {
-                clearTimeout(timer);
-                setTimeout(resolve, 220);
-                wake = null;
-            };
-        });
-        wake = null;
     }
-    controller.abort();
+
+    async function poll(manual = false) {
+        if (!view.current() || document.hidden || reading || stopped) return;
+        reading = true;
+        let received = false;
+        try {
+            const data = await sessionSnapshot(view);
+            received = true;
+            if (!view.current()) return;
+            if (data?.session?.id && data.session.id !== session) throw Error('Unexpected session');
+            paint(data);
+            failures = 0;
+            schedule(1800);
+        } catch (error) {
+            if (!view.current()) return;
+            if (error.status === 401) {
+                kiAuth.authenticated = false;
+                return render();
+            }
+            const transient = [502,503,504].includes(error.status) ||
+                error.name === 'AbortError' || error instanceof TypeError;
+            const reason = error.status ? 'HTTP ' + error.status :
+                error.name === 'AbortError' ? 'Read timed out' : 'Unable to read session';
+            const delay = !received && transient && !manual && delays[failures];
+            stopped = !delay;
+            refresh.hidden = !stopped;
+            sessionStatus(view, false, 'Session stale · ' + reason + '. Actions paused. ' +
+                (delay ? 'Retrying in ' + delay / 1000 + 's.' : 'Refresh to check again.'));
+            if (delay) {
+                failures++;
+                schedule(delay);
+            }
+        } finally {
+            reading = false;
+        }
+    }
+
+    refresh.onclick = () => {
+        if (!view.current() || !stopped || reading || document.hidden) return;
+        refresh.hidden = true;
+        stopped = false;
+        sessionStatus(view, false, 'Session stale · Refreshing…');
+        poll(true);
+    };
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !timer) poll();
+    }, {signal});
+
+    let lastTranscript = '', lastRequests = '', lastTasks = '', lastStatus = '', lastChange = '';
+    function paint(data) {
+        const transcript = $('ocTranscript');
+        const messages = data.messages.map(message => {
+            const parts = message.parts.map(chatPart).join('');
+            const error = message.info.error;
+            if (!parts && !error) return '';
+            return '<div class="oc-message" data-role="' + esc(message.info.role) + '"><strong>' + (message.info.role === 'user' ? 'Task' : 'OpenCode') +
+                '</strong>' + parts + (error ? '<pre>' + esc(error.data?.message || error.name) + '</pre>' : '') + '</div>';
+        }).join('') || empty('Send a prompt to begin.');
+        if (lastTranscript !== messages) {
+            const expanded = [...transcript.querySelectorAll('details[open]')].map(el => el.dataset.part);
+            const atBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 50;
+            transcript.innerHTML = messages;
+            transcript.querySelectorAll('details').forEach(el => el.open = expanded.includes(el.dataset.part));
+            if (atBottom) transcript.scrollTop = transcript.scrollHeight;
+            lastTranscript = messages;
+        }
+        const requests = data.permissions.map(item => '<div class="oc-request"><strong>Permission requested · ' +
+            esc(item.permission) + '</strong><pre>' + esc(pretty({
+                patterns: item.patterns, details: item.metadata
+            })) + '</pre>' +
+            actions('<a href="' + esc($('ocAsk').hash) + '">Discuss in Specs</a>', btn('Deny', 'oc/permission/' + item.id + '/reject')) +
+            '</div>').join('') + data.questions.map(chatQuestions).join('');
+        if (requests !== lastRequests) {
+            $('ocRequests').innerHTML = requests;
+            lastRequests = requests;
+        }
+        const busy = data.status.type !== 'idle';
+        const nextTasks = JSON.stringify(data.tasks || []);
+        openCodeTasks = data.tasks || [];
+        if (nextTasks !== lastTasks) {
+            renderOpenCodeTasks();
+            lastTasks = nextTasks;
+        }
+        $('ocTitle').textContent = data.session.title || 'Session';
+        view.busy = busy;
+        sessionStatus(view, true, data.status.message || (busy ? 'Agent working' : 'Ready for a task'));
+        const changedTurns = data.messages.filter(({info}) => info.summary?.diffs?.length)
+            .map(({info}) => info.id + ':' + info.summary.diffs.length).join(',');
+        if (lastStatus && !busy && openCodeTab === 'diff' &&
+                (lastStatus !== 'idle' || lastChange !== changedTurns)) openCodeInspect('diff', session);
+        lastChange = changedTurns;
+        lastStatus = data.status.type;
+    }
+
+    listen().catch(() => {}); // Polling continues independently if the stream drops.
+    poll();
 }
 
 async function handleOpenCode([, action, request, reply], session) {
@@ -773,7 +828,8 @@ async function manualPage(tab, project) {
 
 async function render() {
     const seq = ++generation;
-    openCodeStream?.abort();
+    openCodeSession?.close();
+    openCodeSession = null;
     const [page = 'inference', id, version, selected, creatorRevision] = path();
     const workspaceMode = page === 'services' && id === 'opencode' && kiAuth.authenticated;
     document.body.classList.toggle('oc-mode', workspaceMode);
