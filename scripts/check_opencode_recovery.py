@@ -1,5 +1,10 @@
 """OpenCode browser regressions. Run separately with Playwright and synthetic KI data."""
 
+import os
+from pathlib import Path
+import time
+from urllib.parse import parse_qs, urlsplit
+
 import check_interface as ui
 
 
@@ -43,10 +48,12 @@ projectId => {
                 };
             });
         }
+        // A separate Playwright route handles the real-clock transport check.
+        if (name === 'session' && session === 'clock') return original(input, options);
         if (name === 'status') return Response.json({opencode:{state:'ready'}, model:'fixture-local'});
         if (name === 'project') return Response.json({
             project:url.searchParams.get('project'), skills:[],
-            sessions:['A','B'].map(id => ({id,title:'Session '+id})),
+            sessions:['A','B','clock'].map(id => ({id,title:'Session '+id})),
             creator_context:{project_id:url.searchParams.get('creator_project') || projectId,
                 project:'Fixture', revision:url.searchParams.get('creator_revision') || 'synthetic-rev'}
         });
@@ -91,6 +98,48 @@ projectId => {
 """
 
 
+def real_clock(page):
+    # Use actual Chromium fetch, AbortController, key events and wall-clock delays.
+    codes, times = [], []
+
+    def session(route):
+        request = route.request
+        assert request.method == "GET"
+        assert parse_qs(urlsplit(request.url).query)["session"] == ["clock"]
+        times.append(time.monotonic())
+        index = len(codes)
+        status = 200 if index in (0, 5) else 503 if index < 5 else 400
+        codes.append(status)
+        if status != 200:
+            route.fulfill(status=status, json={"error": "Synthetic read failure"})
+        else:
+            route.fulfill(json={
+                "session": {"id": "clock", "title": "Session clock"}, "messages": [],
+                "tasks": [], "questions": [], "status": {"type": "busy" if index == 0 else "idle"},
+                "permissions": [{"id": "per2", "permission": "edit", "patterns": ["fixture.txt"]}] if index == 0 else []
+            })
+
+    pattern = "**/api/v1/chat/session?*"
+    page.route(pattern, session)
+    visit(page, "clock", "idle")
+    page.get_by_role("button", name="Deny").wait_for()
+    page.locator("#ocPrompt").fill("Real clock fixture")
+    page.wait_for_function("document.querySelector('#ocStatus').textContent.includes('503')")
+    stale(page)
+    page.locator("#ocPrompt").press("Control+Enter")
+    page.wait_for_function("!document.querySelector('#ocSend').disabled", timeout=30000)
+    assert not page.locator("#ocRequests button").count()
+    assert page.locator("#ocPrompt").input_value() == "Real clock fixture"
+    page.locator("#ocRefresh").wait_for()
+    page.wait_for_timeout(2400)
+    assert codes == [200, 503, 503, 503, 503, 200, 400] and not page.evaluate("lab.posts.length")
+    print("OC-12 wall clock GET", codes, "retry gaps (s)", [round(b-a, 2) for a,b in zip(times[1:5],times[2:6])],
+          "terminal 400, POSTs 0")
+    page.evaluate("location.hash = 'overview'")
+    page.locator(".ki-health").wait_for()
+    page.unroute(pattern, session)
+
+
 def setup(page, fixture):
     unexpected = []
 
@@ -112,6 +161,8 @@ def setup(page, fixture):
     page.reload()
     page.locator(".ki-health").wait_for()
     page.evaluate(TRANSPORT, fixture.project)
+    if page.viewport_size["width"] == 1212:
+        real_clock(page)
     page.clock.install(time="2026-12-31T12:00:00Z")
     page.clock.pause_at("2026-12-31T12:01:00Z")
     return unexpected
@@ -139,6 +190,16 @@ def stale(page):
     assert page.locator("#ocPrompt").is_editable()
 
 
+def layout(page, name):
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), name
+    assert page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+    assert page.locator("#ocStatus").get_attribute("role") == "status"
+    assert page.locator("#ocAgent option").all_inner_texts() == ["Plan"]
+    if folder := os.environ.get("KI_TEST_IMAGES"):
+        file = Path(folder) / f"{name}-{page.viewport_size['width']}.png"
+        page.screenshot(path=file, full_page=True)
+
+
 def recovery(page):
     visit(page, "A", "busy")
     deny = page.get_by_role("button", name="Deny", exact=True)
@@ -149,12 +210,13 @@ def recovery(page):
     assert prompt.input_value() == "Synthetic legacy draft"
     prompt.fill(draft)
     page.locator("[data-custom]").fill("Synthetic answer")
-    for delay in (1800, 8000, 8000, 8000):
+    for delay in (1800, 1000, 2000, 4000):
         tick(page, delay, 503)
         assert deny.is_disabled(), "Stale Deny remains actionable"
         stale(page)
         assert prompt.input_value() == draft
         assert page.locator("#ocTranscript").inner_text().endswith("Transcript A")
+    layout(page, "stale")
     tick(page, 8000, "idle")
     assert page.evaluate("lab.reads.map(r=>r.kind)") == ["busy", 503, 503, 503, 503, "idle"]
     assert not page.locator("#ocRequests button").count()
@@ -203,6 +265,7 @@ def retry_policy(page):
     assert reads(page) == start + 5
     retry = page.get_by_role("button", name="Refresh session")
     assert retry.is_visible()
+    layout(page, "stopped")
     for code in (400, 403, 500):
         before = reads(page)
         page.evaluate("lab.next = 'idle'")
@@ -326,6 +389,7 @@ def writes(page, fixture):
     assert send.is_disabled() and review.is_disabled()
     tick(page, 1000, "idle")
     assert send.is_disabled() and review.is_enabled()
+    layout(page, "review")
     assert prompt.input_value() == "Newer edit"
     review.press("Enter")
     assert send.is_enabled() and page.evaluate("lab.posts.length") == 2
@@ -394,6 +458,11 @@ def writes(page, fixture):
 
 def exercise(page, fixture):
     unexpected = setup(page, fixture)
+    width = page.viewport_size["width"]
+    mode = "dark" if width == 390 else "light"
+    page.get_by_label("Appearance").select_option(mode)
+    assert page.locator("html").get_attribute("data-appearance") == mode
+    print("OC-12 viewport", width, "×", page.viewport_size["height"], mode, "reduced motion")
     recovery(page)
     retry_policy(page)
     navigate(page)
@@ -401,6 +470,12 @@ def exercise(page, fixture):
     assert not unexpected and not page.evaluate("lab.errors")
 
 
+def narrow(page, fixture):
+    page.set_viewport_size({"width":390, "height":844})
+    exercise(page, fixture)
+
+
 if __name__ == "__main__":
-    ui.exercise = exercise
-    ui.main()
+    for check in (exercise, narrow):
+        ui.exercise = check
+        ui.main()
