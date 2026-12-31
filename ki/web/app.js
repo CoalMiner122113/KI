@@ -359,7 +359,10 @@ async function openCodePage(session, runtime) {
     const sessions = project.sessions.map(item =>
         '<a href="#services/opencode/' + esc(item.id) + '"' + (item.id === session ? ' aria-current="page"' : '') +
         '><span>' + esc(item.title || 'Untitled session') + '</span></a>').join('');
-    const sidebar = '<div class="oc-sidebar" role="complementary" aria-label="Workspace and sessions">' +
+    const shortcuts = session ? '<div class="oc-shortcuts">' +
+        '<button type="button" id="ocSessionsToggle" aria-expanded="false" aria-controls="ocWorkspace">Workspace and sessions</button>' +
+        '<button type="button" id="ocJumpDraft" aria-controls="ocPrompt">Go to draft ↓</button></div>' : '';
+    const sidebar = '<div id="ocWorkspace" class="oc-sidebar" role="complementary" aria-label="Workspace and sessions">' +
         '<div class="oc-workspace-label"><strong>' + esc(project.project.split('/').filter(Boolean).at(-1) || '/') +
         '</strong><small title="' + esc(project.project) + '">' + esc(project.project) + '</small>' + contextLink +
         btn('Switch project…', 'oc/picker') + '</div>' +
@@ -373,8 +376,9 @@ async function openCodePage(session, runtime) {
     const composer = '<form id="ocComposer" class="oc-composer" data-project="' + esc(project.project) +
         '" data-creator="' + esc(context?.project_id) + '" data-revision="' + esc(context?.revision) +
         '" data-listed="' + Boolean(active) + '">' +
-        '<small class="oc-scope">' + esc(project.project) +
-        (context?.revision ? ' · Creator revision ' + esc(context.revision) : '') + '</small>' +
+        '<small class="oc-scope"><span>' + esc(project.project) +
+        (context?.revision ? ' · Creator revision ' + esc(context.revision) : '') + '</span>' +
+        '<button type="button" id="ocJumpRequests" aria-controls="ocRequests">Pending requests ↑</button></small>' +
         '<label class="oc-hidden-label" for="ocPrompt">Task for OpenCode</label><textarea id="ocPrompt" placeholder="What would you like to investigate?">' +
         '</textarea>' +
         '<div class="oc-composer-bar"><label>Agent <select id="ocAgent"><option value="plan">Plan</option>' +
@@ -388,7 +392,7 @@ async function openCodePage(session, runtime) {
         '<button id="ocRefresh" type="button" hidden>Refresh session</button>' +
         (buildRevision ? link('serviceBuilder/spec/' + buildRevision, 'Return to service spec') : '') + '</div>' +
         '<div id="ocTranscript" class="oc-transcript" aria-label="Agent activity"></div>' +
-        '<div id="ocRequests" class="oc-requests" aria-live="polite"></div>' +
+        '<div id="ocRequests" class="oc-requests" aria-live="polite" role="region" aria-label="Pending requests" tabindex="-1"></div>' +
         '<div class="oc-outcome"><span id="ocWriteStatus" role="status"></span>' +
         '<button id="ocReview" type="button" hidden>Review complete</button></div>' + composer :
         '<div class="oc-welcome"><h2>Choose a session</h2><p>Open an existing session or start one for a new task.</p>' +
@@ -399,7 +403,7 @@ async function openCodePage(session, runtime) {
             '<button type="button" data-act="oc/' + tab + '" aria-pressed="' + (tab === (session ? 'diff' : 'files')) +
             '">' + name + '</button>').join('') + '</div>' +
         '<div class="oc-inspector-content" id="ocInspector" aria-busy="true"></div></div>';
-    return top + '<div class="oc-layout">' + sidebar + center + inspector + '</div>' + picker;
+    return top + '<div class="oc-layout">' + shortcuts + sidebar + center + inspector + '</div>' + picker;
 }
 
 let openCodeTab, openCodeTasks, openCodeLocation, openCodeInspectRequest = 0;
@@ -628,6 +632,20 @@ function refreshOpenCode(session, seq) {
     scope.creator_revision ||= revision;
     const key = 'kiOpenCodeDraft:v2:' + JSON.stringify([project, scope.creator_project, scope.creator_revision, session]);
     const prompt = $('ocPrompt');
+    const toggle = $('ocSessionsToggle');
+    toggle.onclick = () => toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+    // Only explicit jumps move focus. Polling never scrolls the document.
+    function jump(target) {
+        target.focus({preventScroll:true});
+        const box = target.getBoundingClientRect();
+        if (box.top < 0 || box.bottom > innerHeight) target.scrollIntoView({block:'center', behavior:'instant'});
+    }
+    $('ocJumpDraft').onclick = () => jump(prompt);
+    $('ocJumpRequests').onclick = () => {
+        const requests = $('ocRequests');
+        requests.scrollTop = 0;
+        jump(requests);
+    };
     const legacy = 'kiOpenCodeDraft:' + session;
     if (listed === 'true' && sessionStorage.getItem(legacy) != null) {
         if (!sessionStorage.getItem(key)) sessionStorage.setItem(key, JSON.stringify({text:sessionStorage.getItem(legacy)}));

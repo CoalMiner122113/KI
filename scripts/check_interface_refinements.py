@@ -245,6 +245,164 @@ def overview(page, fixture):
     print("UI-15 Enter and Back, live count change, escaped and long names, running and work links passed")
 
 
+def draft_bounds(page, phase, require_line=True):
+    bounds = page.locator("#ocPrompt").evaluate("""el => {
+        const box = el.getBoundingClientRect(), css = getComputedStyle(el);
+        const start = box.top + parseFloat(css.paddingTop) + el.clientTop;
+        const end = start + parseFloat(css.lineHeight);
+        // Hit testing includes clipping ancestors and any overlapping controls.
+        const visible = [start + 1, end - 1].every(y => [box.left+15, box.right-15].every(x =>
+            document.elementFromPoint(x, y) === el));
+        return {width:innerWidth, height:innerHeight, top:box.top, bottom:box.bottom, end, visible,
+            y:scrollY, focus:document.activeElement.id || document.activeElement.tagName,
+            overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};
+    }""")
+    print("UI-16", phase, bounds)
+    assert bounds["overflow"] == 0
+    if require_line:
+        assert bounds["top"] >= 0 and bounds["visible"], "First draft line is clipped"
+    return bounds
+
+
+def session_check(page, fixture, crowded):
+    from playwright.sync_api import expect
+
+    reads, blocked, errors = [], [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    assert page.request.post(fixture.base + "/api/v1/auth/session",
+                             headers={"Authorization": "Bearer " + fixture.server.key}).ok
+    draft = "Keep the published version pinned."
+    page.add_init_script("""sessionStorage.kiOpenCodeProject = '/fixture/example';
+        sessionStorage['kiOpenCodeDraft:sample'] = 'Keep the published version pinned.';""")
+    title = "Review the schedule"
+    sessions = [{"title": title, "id": "sample"}]
+    if crowded:
+        sessions.extend({"title": f"Additional session {i}", "id": str(i)} for i in range(10))
+    count = 5 if crowded else 1
+    permissions = [dict(permission="edit", patterns=["schedule.txt"], id=f"sample{i}") for i in range(count)]
+    message = "The schedule is pinned to version 1."
+    messages = [{"info": {"role": "assistant"}, "parts": [{"type": "text", "text": message}]}]
+    payload = {
+        "status": {"opencode": {"state": "ready"}, "model": "fixture-local"},
+        "project": {"project": "/fixture/example", "sessions": sessions, "skills": [],
+                    "creator_context": {"project_id": fixture.project, "project": "Example", "revision": "sample-rev"}},
+        "diff": [],
+    }
+
+    def intercept(route):
+        req = route.request
+        if req.method != "GET" or not req.url.startswith(fixture.base + "/"):
+            blocked.append(req.method)
+            return route.abort()
+        path = urlsplit(req.url).path
+        if not path.startswith("/api/v1/chat/"):
+            return route.continue_()
+        name = path.rsplit("/", 1)[-1]
+        if name == "events":
+            return route.fulfill(body="")
+        if name == "session":
+            reads.append(503 if len(reads) == 1 else 200)
+            if reads[-1] == 503:
+                return route.fulfill(status=503, json={"error": "Synthetic outage"})
+            idle = len(reads) == 4
+            return route.fulfill(json=dict(session=sessions[0], messages=messages * (30 if crowded else 1),
+                                           status={"type": "idle" if idle else "busy"}, questions=[],
+                                           permissions=[] if idle else permissions))
+        if name in payload:
+            return route.fulfill(json=payload[name])
+        blocked.append("unknown chat route")
+        route.abort()
+
+    page.route("**/*", intercept)
+    page.clock.install(time="2026-12-31T12:00:00Z")
+    page.clock.pause_at("2026-12-31T12:01:00Z")
+    page.goto(fixture.base + "/#services/opencode/sample")
+    status = page.locator("#ocStatus")
+    prompt = page.locator("#ocPrompt")
+    deny = page.get_by_role("button", name="Deny", exact=True)
+    expect(deny).to_have_count(count)
+    expect(deny.first).to_be_enabled()
+    assert "sample-rev" in page.locator(".oc-scope").inner_text()
+    assert "/fixture/example" in page.locator(".oc-scope").inner_text()
+    assert prompt.input_value() == draft
+    start = draft_bounds(page, "busy", not crowded)
+    assert start["y"] == 0
+    prompt.evaluate("el => el.focus({preventScroll:true})")
+    page.clock.fast_forward(1800)
+    expect(status).to_contain_text("503")
+    assert "stale" in status.inner_text().lower()
+    expect(status).to_be_in_viewport()
+    assert prompt.is_editable()
+    assert page.locator("#ocRequests button:enabled").count() == 0
+    assert page.locator("#ocSend").is_disabled() and page.locator("#ocCancel").is_disabled()
+    assert page.locator("#ocTranscript").inner_text().endswith(message)
+    stale = draft_bounds(page, "stale", not crowded)
+    assert stale["y"] == 0 and stale["focus"] == "ocPrompt" and prompt.input_value() == draft
+    toggle = page.get_by_role("button", name="Workspace and sessions")
+    to_draft = page.get_by_role("button", name="Go to draft")
+    to_requests = page.get_by_role("button", name="Pending requests")
+    # Leave the reference viewport untouched for the complete recovery cycle.
+    if crowded:
+        expect(to_draft).to_be_in_viewport()
+        toggle.press("Enter")
+        expect(page.locator(".oc-sidebar")).to_be_visible()
+        assert page.locator(".oc-sessions [aria-current]").inner_text() == title
+        assert page.get_by_role("button", name="Switch project…").is_visible()
+        toggle.tap()
+        expect(page.locator(".oc-sidebar")).to_be_hidden()
+        for method in ["keyboard", "touch"]:
+            for button, target in [(to_draft, "ocPrompt"), (to_requests, "ocRequests")]:
+                assert button.bounding_box()["height"] >= 32
+                if method == "keyboard":
+                    button.press("Enter")
+                else:
+                    button.tap()
+                assert page.evaluate("document.activeElement.id") == target
+                if target == "ocPrompt":
+                    draft_bounds(page, method)
+                else:
+                    expect(deny.first).to_be_in_viewport()
+                    assert deny.first.is_disabled()
+        to_draft.press("Enter")
+    elif page.viewport_size["width"] == 390:
+        expect(to_draft).to_be_in_viewport()
+        expect(to_requests).to_be_in_viewport()
+        expect(deny.first).to_be_in_viewport()
+        expect(page.locator(".oc-scope")).to_be_in_viewport()
+    else:
+        assert not to_draft.is_visible() and page.locator(".oc-sidebar").is_visible()
+    assert prompt.input_value() == draft
+    y = page.evaluate("scrollY")
+    if not crowded:
+        assert y == 0
+    page.clock.fast_forward(1000)
+    expect(deny.first).to_be_enabled()
+    assert page.locator("#ocCancel").is_enabled() and page.locator("#ocSend").is_disabled()
+    assert "stale" not in status.inner_text().lower()
+    retained = draft_bounds(page, "retained")
+    assert retained["focus"] == "ocPrompt" and retained["y"] == y
+    page.clock.fast_forward(1800)
+    expect(page.locator("#ocSend")).to_be_enabled()
+    assert page.locator("#ocCancel").is_disabled() and not deny.count() and not to_requests.is_visible()
+    idle = draft_bounds(page, "idle")
+    assert idle["focus"] == "ocPrompt" and prompt.input_value() == draft
+    if not crowded:
+        assert idle["y"] == 0
+    assert reads == [200, 503, 200, 200]
+    assert not blocked and not errors, (blocked, errors)
+    print("UI-16 requests", count, "reads", reads, "draft retained, POSTs 0, page errors 0")
+
+
+def opencode(page, fixture):
+    for width, height, theme in [(390, 844, "dark"), (320, 568, "light"), (1366, 900, "light")]:
+        fresh = page.context.browser.new_page(viewport=dict(width=width, height=height), has_touch=True,
+                                              reduced_motion="reduce", color_scheme=theme)
+        try:
+            session_check(fresh, fixture, width == 320)
+        finally:
+            fresh.context.close()
+
+
 def exercise(page, fixture):
     assert page.request.post(fixture.base + "/api/v1/auth/session",
                              headers={"Authorization": "Bearer " + fixture.server.key}).ok
@@ -262,6 +420,7 @@ def exercise(page, fixture):
     navigation(page, fixture)
     inventory(page, fixture)
     overview(page, fixture)
+    opencode(page, fixture)
     assert not blocked, blocked
     print("No browser mutations or external requests after login")
 
