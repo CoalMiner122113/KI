@@ -71,7 +71,11 @@ function overviewPage() {
     const scheduled = state.schedules.filter(s => s.definition.enabled !== false).sort((a,b)=>a.due-b.due);
     const title = issues.length ? issues.length + (issues.length === 1 ? ' service needs attention' : ' services need attention') :
         'No service alerts';
-    const subtitle = issues.length ? esc(issues.slice(0,3).map(s=>s.name).join(' · ')) :
+    const named = issues.slice(0, 3);
+    const remaining = issues.length - named.length;
+    const more = remaining ? ' <a class="ki-more" href="#services?view=attention" aria-label="+' +
+        remaining + ' more, view all ' + issues.length + ' services that need attention">+' + remaining + ' more</a>' : '';
+    const subtitle = issues.length ? esc(named.map(s=>s.name).join(' · ')) + more :
         'Last checked ' + esc(new Date().toLocaleTimeString());
     const queued = state.queue.filter(i=>i.state!=='running').length;
     const hero = '<div class="ki-health"><a class="ki-gauge" href="#services?view=running" style="--share:' +

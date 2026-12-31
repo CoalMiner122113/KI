@@ -166,6 +166,85 @@ def inventory(page, fixture):
     print("UI-14 search, Back, evaluation, preview and relink passed. Profiles unchanged")
 
 
+def overview(page, fixture):
+    page.set_viewport_size(dict(width=390, height=844))
+    page.emulate_media(color_scheme="light", reduced_motion="reduce")
+    response = page.request.get(fixture.base + "/api/v1/state")
+    assert response.ok
+    state = response.json()
+    for key in ("service", "storylight", "opencode", "comfyui"):
+        state[key] = {"state": "stopped"}
+    for key in ("creator", "learning"):
+        state[key] = {"state": "ready"}
+    names = ["Alpha & <QA>", "Media", "Index", "Build", "Cache"]
+    statuses = ["failed", "conflict", "unhealthy", "unavailable", "failed"]
+    pattern = fixture.base + "/api/v1/state"
+
+    def snapshot(route):
+        if route.request.method != "GET":
+            return route.fallback()
+        route.fulfill(json=state)
+
+    page.route(pattern, snapshot)
+    hero = page.locator(".ki-health")
+    extra = hero.locator("p a")
+    for count in [5, 1, 0, 3, 4, 5]:
+        if count == 4:
+            names[0] = "LongServiceName" * 4
+            page.set_viewport_size(dict(width=320, height=568))
+            page.emulate_media(color_scheme="dark", reduced_motion="reduce")
+        state["managed_services"] = [
+            dict(id=f"fixture-{i}", spec={"name": name}, version=1, can_launch=False,
+                 state=statuses[i] if i < count else "stopped")
+            for i, name in enumerate(names)]
+        if not hero.count():
+            open_page(page, fixture, "overview", ".ki-health")
+        else:
+            page.evaluate("render()")
+        settled(page)
+        expected = "No service alerts" if count == 0 else (
+            "1 service needs attention" if count == 1 else f"{count} services need attention")
+        assert hero.locator("h2").inner_text() == expected
+        assert hero.locator(".ki-gauge strong").inner_text() == "2/11"
+        assert hero.locator('.ki-gauge[href="#services?view=running"]').count()
+        for url in ("runs", "schedules?view=enabled"):
+            assert hero.locator(f'.ki-totals a[href="#{url}"]').count()
+        assert page.locator('.grid a[href^="#runs/"]').count()
+        assert page.locator('.grid a[href="#schedules"]').count()
+        if count:
+            visible = hero.locator("p").evaluate("p => p.firstChild.textContent.trim()")
+            assert visible == " · ".join(names[:min(count, 3)])
+            assert hero.get_by_text("Review services →").get_attribute("href") == "#services?view=attention"
+        else:
+            assert "Last checked" in hero.locator("p").inner_text()
+        assert extra.count() == int(count > 3), "Alert total lacks an exact remainder link"
+        if count > 3:
+            assert extra.inner_text() == f"+{count-3} more"
+            assert extra.get_attribute("href") == "#services?view=attention"
+            assert f"all {count} services" in extra.get_attribute("aria-label")
+            target = extra
+        else:
+            target = hero.get_by_text("Review services →" if count else "All services →")
+        target.focus()
+        page.keyboard.press("Enter")
+        page.locator(".ki-views").wait_for()
+        if not count:
+            page.locator('.ki-views a[href="#services?view=attention"]').click()
+        page.locator('.ki-views [aria-current][href="#services?view=attention"]').wait_for()
+        settled(page)
+        ids = page.locator("li[data-service]").evaluate_all("rows => rows.map(r => r.dataset.service)")
+        assert ids == [f"fixture-{i}" for i in range(count)]
+        print("UI-15", expected, names[:min(count, 3)], "remainder", max(0, count-3), "filtered", ids)
+        page.go_back()
+        if not count:
+            page.locator(".ki-inspector").wait_for()
+            page.go_back()
+        hero.wait_for()
+        assert target.evaluate("a => a === document.activeElement")
+    page.unroute(pattern, snapshot)
+    print("UI-15 Enter and Back, live count change, escaped and long names, running and work links passed")
+
+
 def exercise(page, fixture):
     assert page.request.post(fixture.base + "/api/v1/auth/session",
                              headers={"Authorization": "Bearer " + fixture.server.key}).ok
@@ -182,6 +261,7 @@ def exercise(page, fixture):
     page.route("**/*", intercept)
     navigation(page, fixture)
     inventory(page, fixture)
+    overview(page, fixture)
     assert not blocked, blocked
     print("No browser mutations or external requests after login")
 
