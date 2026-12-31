@@ -9,14 +9,14 @@ TRANSPORT = """
 projectId => {
     const original = window.fetch;
     const lab = window.lab = {
-        reads: [], posts: [], errors: [], active: 0, peak: 0, next: 'idle',
+        reads: [], posts: [], pending: {}, errors: [], active: 0, peak: 0, next: 'idle',
         snapshot(session, kind) {
-            const pending = kind === 'busy';
+            const pending = kind === 'busy' || kind === 'question';
             return {
                 session: {id: session, title: 'Session ' + session},
                 messages: [{info: {role:'assistant'}, parts:[{type:'text', text:'Transcript ' + session}]}],
                 status: {type: pending ? 'busy' : 'idle'}, tasks: [],
-                permissions: pending ? [{id:'per1', permission:'edit', patterns:['sample.txt']}] : [],
+                permissions: kind === 'busy' ? [{id:'per1', permission:'edit', patterns:['sample.txt']}] : [],
                 questions: pending ? [{id:'que1', questions:[{question:'Choose', options:[{label:'Alpha'}]}]}] : []
             };
         }
@@ -27,15 +27,28 @@ projectId => {
         const name = url.pathname.split('/').pop();
         const session = url.searchParams.get('session');
         if (options.method && options.method !== 'GET') {
-            lab.posts.push(name);
-            lab.errors.push(name);
-            return Response.json({}, {status:405});
+            const body = JSON.parse(options.body);
+            const action = name === 'question' && body.reject ? 'dismiss' : name;
+            lab.posts.push({action, body});
+            if (options.method !== 'POST' || action !== lab.allow) {
+                lab.errors.push(action);
+                return Response.json({}, {status:405});
+            }
+            lab.allow = null;
+            return new Promise((resolve, reject) => {
+                lab.pending[action] = result => {
+                    delete lab.pending[action];
+                    if (result === 'lost') reject(new TypeError('Lost reply'));
+                    else resolve(Response.json(result === 200 ? {accepted:true} : {error:'Declined'}, {status:result}));
+                };
+            });
         }
         if (name === 'status') return Response.json({opencode:{state:'ready'}, model:'fixture-local'});
         if (name === 'project') return Response.json({
             project:url.searchParams.get('project'), skills:[],
             sessions:['A','B'].map(id => ({id,title:'Session '+id})),
-            creator_context:{project_id:projectId, project:'Fixture', revision:'synthetic-rev'}
+            creator_context:{project_id:url.searchParams.get('creator_project') || projectId,
+                project:'Fixture', revision:url.searchParams.get('creator_revision') || 'synthetic-rev'}
         });
         if (name === 'diff') return Response.json([]);
         if (name === 'events') {
@@ -91,6 +104,7 @@ def setup(page, fixture):
     page.get_by_role("button", name="Unlock KI").click()
     page.locator(".ki-health").wait_for()
     page.evaluate("""id => {
+        sessionStorage['kiOpenCodeDraft:A'] = 'Synthetic legacy draft';
         sessionStorage.kiOpenCodeProject = '/fixture/example';
         sessionStorage.kiOpenCodeCreatorProject = id;
         sessionStorage.kiOpenCodeCreatorRevision = 'synthetic-rev';
@@ -132,6 +146,7 @@ def recovery(page):
     assert deny.is_enabled() and page.locator("#ocCancel").is_enabled()
     prompt = page.locator("#ocPrompt")
     draft = "Synthetic draft\n  keep spacing  "
+    assert prompt.input_value() == "Synthetic legacy draft"
     prompt.fill(draft)
     page.locator("[data-custom]").fill("Synthetic answer")
     for delay in (1800, 8000, 8000, 8000):
@@ -265,11 +280,124 @@ def navigate(page):
     print("OC-10 late A ignored in B, navigation cancelled backoff and streams, 401 locked. POSTs 0")
 
 
+def allow(page, action):
+    page.evaluate("action => lab.allow = action", action)
+
+
+def finish(page, action, result):
+    page.evaluate("([name,result]) => lab.pending[name](result)", [action, result])
+
+
+def writes(page, fixture):
+    page.evaluate("lab.next = 'idle'")
+    page.locator("#key").fill(fixture.server.key)
+    page.get_by_role("button", name="Unlock KI").click()
+    prompt = page.locator("#ocPrompt")
+    send = page.locator("#ocSend")
+    review = page.get_by_role("button", name="Review complete")
+    prompt.fill("First prompt")
+    allow(page, "prompt")
+    prompt.press("Control+Enter")
+    prompt.press("Meta+Enter")
+    page.evaluate("lab.burst()")
+    tick(page, 220)
+    assert send.is_disabled()
+    prompt.fill("Newer edit")
+    visit(page, "B", "idle")
+    assert prompt.input_value() == "Draft B"
+    visit(page, "A", "idle")
+    assert send.is_disabled(), "Same scope lost its pending guard on Back"
+    assert prompt.input_value() == "Newer edit"
+    finish(page, "prompt", 200)
+    tick(page, 1800)
+    assert send.is_enabled() and prompt.input_value() == "Newer edit"
+    first = page.evaluate("lab.posts[0].body")
+    assert first["agent"] == "plan" and first["text"] == "First prompt"
+    assert first["creator_project"] == fixture.project and first["creator_revision"] == "synthetic-rev"
+
+    allow(page, "prompt")
+    send.dblclick()
+    tick(page, 1800, "late")
+    finish(page, "prompt", "lost")
+    assert "may have" in page.locator("#ocWriteStatus").inner_text()
+    page.evaluate("lab.finish()")
+    assert review.is_disabled(), "A read started before the outcome cannot unlock retry"
+    tick(page, 1800, 503)
+    assert send.is_disabled() and review.is_disabled()
+    tick(page, 1000, "idle")
+    assert send.is_disabled() and review.is_enabled()
+    assert prompt.input_value() == "Newer edit"
+    review.press("Enter")
+    assert send.is_enabled() and page.evaluate("lab.posts.length") == 2
+    allow(page, "prompt")
+    prompt.press("Meta+Enter")
+    finish(page, "prompt", 200)
+    assert prompt.input_value() == ""
+    tick(page, 1800, "busy")
+
+    deny = page.get_by_role("button", name="Deny", exact=True)
+    answer = page.get_by_role("button", name="Send answers")
+    dismiss = page.get_by_role("button", name="Dismiss")
+    page.locator("[data-custom]").fill("Synthetic answer")
+    allow(page, "permission")
+    deny.dblclick()
+    assert answer.is_enabled()
+    allow(page, "question")
+    answer.dblclick()
+    page.evaluate("lab.burst()")
+    tick(page, 220)
+    assert all(b.is_disabled() for b in (deny, answer, dismiss))
+    finish(page, "permission", 200)
+    finish(page, "question", 400)
+    assert all(b.is_disabled() for b in (deny, answer, dismiss))
+    tick(page, 1800, "question")
+    assert not deny.count()
+    assert answer.is_disabled() and review.is_enabled()
+    review.click()
+    assert page.locator("[data-custom]").input_value() == "Synthetic answer"
+    allow(page, "dismiss")
+    dismiss.dblclick()
+    assert answer.is_disabled() and dismiss.is_disabled()
+    finish(page, "dismiss", "lost")
+    tick(page, 1800, "idle")
+    assert not page.locator("#ocRequests button").count()
+    review.click()
+
+    # Same ID in a distinct resolved folder and Creator revision.
+    prompt.fill("Original scope")
+    allow(page, "prompt")
+    prompt.press("Control+Enter")
+    page.evaluate("""() => {
+        setOpenCodeProject('/fixture/other', 'other-project', 'other-rev');
+        return render();
+    }""")
+    assert prompt.input_value() == "" and send.is_enabled()
+    prompt.fill("Another folder")
+    finish(page, "prompt", "lost")
+    tick(page, 1800)
+    assert prompt.input_value() == "Another folder" and not review.is_visible()
+    page.evaluate("""id => {
+        setOpenCodeProject('/fixture/example', id, 'synthetic-rev');
+        return render();
+    }""", fixture.project)
+    assert prompt.input_value() == "Original scope" and review.is_enabled()
+    review.click()
+    posts = page.evaluate("lab.posts")
+    assert [p["action"] for p in posts] == ["prompt"] * 3 + ["permission","question","dismiss","prompt"]
+    assert all(p["body"]["project"] == "/fixture/example" and p["body"]["session"] == "A" for p in posts)
+    assert posts[3]["body"]["reply"] == "reject" and posts[3]["body"]["request"] == "per1"
+    assert posts[4]["body"]["answers"] == [["Synthetic answer"]] and posts[5]["body"]["reject"]
+    assert not page.evaluate("Object.keys(lab.pending).length")
+    print("OC-11 POSTs prompt 4 (including explicit resubmit), denial 1, answer 1, dismissal 1. Duplicate/replayed 0")
+    print("OC-11 delayed success, 400, lost replies, edit retention, pending navigation and scope isolation passed")
+
+
 def exercise(page, fixture):
     unexpected = setup(page, fixture)
     recovery(page)
     retry_policy(page)
     navigate(page)
+    writes(page, fixture)
     assert not unexpected and not page.evaluate("lab.errors")
 
 

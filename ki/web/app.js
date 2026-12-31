@@ -370,11 +370,13 @@ async function openCodePage(session, runtime) {
         '<option value="' + esc(skill.name) + '" title="' + esc(skill.description) + '">' + esc(skill.name) + '</option>').join('');
     const ask = specChatURL(context?.project_id ? {project:context.project_id,
         ...(context.revision ? {reference:context.revision} : {})} : {});
-    const composer = '<form id="ocComposer" class="oc-composer">' +
+    const composer = '<form id="ocComposer" class="oc-composer" data-project="' + esc(project.project) +
+        '" data-creator="' + esc(context?.project_id) + '" data-revision="' + esc(context?.revision) +
+        '" data-listed="' + Boolean(active) + '">' +
         '<small class="oc-scope">' + esc(project.project) +
         (context?.revision ? ' · Creator revision ' + esc(context.revision) : '') + '</small>' +
         '<label class="oc-hidden-label" for="ocPrompt">Task for OpenCode</label><textarea id="ocPrompt" placeholder="What would you like to investigate?">' +
-        esc(sessionStorage.getItem('kiOpenCodeDraft:' + session) || '') + '</textarea>' +
+        '</textarea>' +
         '<div class="oc-composer-bar"><label>Agent <select id="ocAgent"><option value="plan">Plan</option>' +
         '</select></label><a id="ocAsk" href="' + esc(ask) + '">Ask KI to make a change</a>' +
         (skills ? '<label>Skill <select id="ocSkill"><option value="">None</option>' + skills + '</select></label>' : '') +
@@ -386,7 +388,9 @@ async function openCodePage(session, runtime) {
         '<button id="ocRefresh" type="button" hidden>Refresh session</button>' +
         (buildRevision ? link('serviceBuilder/spec/' + buildRevision, 'Return to service spec') : '') + '</div>' +
         '<div id="ocTranscript" class="oc-transcript" aria-label="Agent activity"></div>' +
-        '<div id="ocRequests" class="oc-requests" aria-live="polite"></div>' + composer :
+        '<div id="ocRequests" class="oc-requests" aria-live="polite"></div>' +
+        '<div class="oc-outcome"><span id="ocWriteStatus" role="status"></span>' +
+        '<button id="ocReview" type="button" hidden>Review complete</button></div>' + composer :
         '<div class="oc-welcome"><h2>Choose a session</h2><p>Open an existing session or start one for a new task.</p>' +
         btn('New session', 'oc/create', true) + '</div>') + '</div>';
     const tabs = [['Files', 'files'], ...(session ? [['Changes', 'diff'], ['Tasks', 'tasks']] : [])];
@@ -488,10 +492,93 @@ function chatQuestions(item) {
         actions(btn('Send answers', 'oc/question/' + item.id, true), btn('Dismiss', 'oc/rejectQuestion/' + item.id)) + '</div>';
 }
 
+// Keep decisions pending across Back and re-entry to the same workspace. Only
+// action metadata lives here. The editable draft stays in this tab's session.
+const openCodeWrites = new Map();
+let snapshotSequence = 0;
+
+function actionKey(action, request) {
+    if (action === 'question' || action === 'rejectQuestion') return 'question/' + request;
+    return action === 'permission' ? 'permission/' + request : action;
+}
+
 function sessionControls(view) {
-    $('ocSend').disabled = !view.fresh || view.busy || Boolean($('ocComposer').dataset.sending);
-    $('ocCancel').disabled = !view.fresh || !view.busy;
-    for (const button of $('ocRequests').querySelectorAll('button')) button.disabled = !view.fresh;
+    const writes = view.writes;
+    $('ocSend').disabled = !view.fresh || view.busy || writes.has('prompt');
+    $('ocCancel').disabled = !view.fresh || !view.busy || writes.has('cancel');
+    for (const button of $('ocRequests').querySelectorAll('button')) {
+        const [, action, request] = button.dataset.act.split('/');
+        button.disabled = !view.fresh || writes.has(actionKey(action, request));
+    }
+    const failed = [...writes.values()].filter(item => item.error);
+    const review = $('ocReview');
+    review.hidden = !failed.length;
+    review.disabled = !view.fresh || failed.some(item => !item.checked);
+    const status = $('ocWriteStatus');
+    const messages = [...writes.values()].map(item => item.label + ' · ' +
+        (item.error || (item.after ? 'Sent. Waiting for an update.' : 'Sending…')));
+    if (failed.length) messages.push('Inspect the session before trying again. Review complete sends nothing.');
+    const text = messages.join(' ');
+    if (status.textContent !== text) status.textContent = text;
+}
+
+function reconcileWrites(view, serial, data) {
+    // A read that started before a POST settled cannot establish its outcome.
+    const present = new Set([...data.permissions.map(item => 'permission/' + item.id),
+        ...data.questions.map(item => 'question/' + item.id)]);
+    for (const [key, item] of view.writes) {
+        if (item.after == null || serial <= item.after) continue;
+        if (item.error) item.checked = true;
+        else if (!present.has(key)) view.writes.delete(key);
+    }
+    if (!view.writes.size) openCodeWrites.delete(view.key);
+}
+
+async function sessionWrite(view, action, body) {
+    const key = actionKey(action, body.request);
+    if (!view.current() || !view.fresh || view.writes.has(key)) return;
+    const labels = {prompt:'Task', cancel:'Cancel', permission:'Denial', question:'Answer', rejectQuestion:'Dismissal'};
+    const item = {label:labels[action]};
+    const draft = action === 'prompt' && sessionStorage.getItem(view.key);
+    view.writes.set(key, item);
+    openCodeWrites.set(view.key, view.writes);
+    sessionControls(view);
+
+    // The server may already have acted when a response is lost. Never replay.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    try {
+        const endpoint = action === 'rejectQuestion' ? 'question' : action;
+        const response = await fetch('/api/v1/chat/' + endpoint, {
+            method:'POST', signal:controller.signal, headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({project:view.project, session:view.session, ...body})
+        });
+        if (!response.ok) {
+            const detail = await response.json().catch(() => null);
+            throw Object.assign(Error(detail?.error || response.statusText), {status:response.status});
+        }
+        const result = await response.json();
+        if (action === 'prompt') {
+            if (!result?.accepted) throw Error();
+            if (sessionStorage.getItem(view.key) === draft) {
+                sessionStorage.removeItem(view.key);
+                if (openCodeSession?.current() && openCodeSession.key === view.key && $('ocPrompt').value === body.text)
+                    $('ocPrompt').value = '';
+            }
+        }
+    } catch (error) {
+        item.error = error.status >= 400 && error.status < 500 ?
+            'Request rejected (HTTP ' + error.status + '). ' + error.message :
+            'No confirmation. The action may have succeeded.';
+        if (error.status === 401 && view.current()) {
+            kiAuth.authenticated = false;
+            render();
+        }
+    } finally {
+        clearTimeout(timeout);
+        item.after = snapshotSequence;
+        if (openCodeSession?.current() && openCodeSession.key === view.key) sessionControls(openCodeSession);
+    }
 }
 
 function sessionStatus(view, fresh, message) {
@@ -535,15 +622,42 @@ function refreshOpenCode(session, seq) {
     const route = location.hash;
     const delays = [1000, 2000, 4000, 8000, 8000];
     const refresh = $('ocRefresh');
+    const {project, creator, revision, listed} = $('ocComposer').dataset;
+    const scope = openCodeCreatorScope();
+    scope.creator_project ||= creator;
+    scope.creator_revision ||= revision;
+    const key = 'kiOpenCodeDraft:v2:' + JSON.stringify([project, scope.creator_project, scope.creator_revision, session]);
+    const prompt = $('ocPrompt');
+    const legacy = 'kiOpenCodeDraft:' + session;
+    if (listed === 'true' && sessionStorage.getItem(legacy) != null) {
+        if (!sessionStorage.getItem(key)) sessionStorage.setItem(key, JSON.stringify({text:sessionStorage.getItem(legacy)}));
+        sessionStorage.removeItem(legacy);
+    }
+    prompt.value = JSON.parse(sessionStorage.getItem(key) || '{}').text || '';
+    prompt.oninput = () => {
+        // Even retyping identical text is a newer edit.
+        sessionStorage.setItem(key, JSON.stringify({text:prompt.value, edit:crypto.randomUUID()}));
+    };
     let timer, reading = false, stopped = false, accelerated = false, failures = 0;
     const view = openCodeSession = {
-        signal, query:chatQuery(openCodeProject, session), fresh:false,
+        signal, query:chatQuery(project, session), fresh:false, project, scope, session, key,
+        writes:openCodeWrites.get(key) || new Map(),
         current:() => generation === seq && !signal.aborted && location.hash === route,
         close() {
             clearTimeout(timer);
             controller.abort();
         }
     };
+
+    $('ocReview').onclick = () => {
+        if (!view.current() || !view.fresh) return;
+        for (const [key, item] of view.writes) {
+            if (item.error && item.checked) view.writes.delete(key);
+        }
+        if (!view.writes.size) openCodeWrites.delete(view.key);
+        sessionControls(view);
+    };
+    sessionControls(view);
 
     function schedule(ms) {
         clearTimeout(timer);
@@ -576,13 +690,14 @@ function refreshOpenCode(session, seq) {
     async function poll(manual = false) {
         if (!view.current() || document.hidden || reading || stopped) return;
         reading = true;
+        const serial = ++snapshotSequence;
         let received = false;
         try {
             const data = await sessionSnapshot(view);
             received = true;
             if (!view.current()) return;
             if (data?.session?.id && data.session.id !== session) throw Error('Unexpected session');
-            paint(data);
+            paint(data, serial);
             failures = 0;
             schedule(1800);
         } catch (error) {
@@ -621,7 +736,8 @@ function refreshOpenCode(session, seq) {
     }, {signal});
 
     let lastTranscript = '', lastRequests = '', lastTasks = '', lastStatus = '', lastChange = '';
-    function paint(data) {
+    let questionMarkup = new Map();
+    function paint(data, serial) {
         const transcript = $('ocTranscript');
         const messages = data.messages.map(message => {
             const parts = message.parts.map(chatPart).join('');
@@ -638,15 +754,26 @@ function refreshOpenCode(session, seq) {
             if (atBottom) transcript.scrollTop = transcript.scrollHeight;
             lastTranscript = messages;
         }
+        const questions = new Map(data.questions.map(item => [item.id, chatQuestions(item)]));
         const requests = data.permissions.map(item => '<div class="oc-request"><strong>Permission requested · ' +
             esc(item.permission) + '</strong><pre>' + esc(pretty({
                 patterns: item.patterns, details: item.metadata
             })) + '</pre>' +
             actions('<a href="' + esc($('ocAsk').hash) + '">Discuss in Specs</a>', btn('Deny', 'oc/permission/' + item.id + '/reject')) +
-            '</div>').join('') + data.questions.map(chatQuestions).join('');
+            '</div>').join('') + [...questions.values()].join('');
         if (requests !== lastRequests) {
-            $('ocRequests').innerHTML = requests;
+            // Reuse unchanged questions when a sibling request disappears.
+            const panel = $('ocRequests');
+            const next = document.createElement('template');
+            next.innerHTML = requests;
+            for (const old of panel.querySelectorAll('[data-question]')) {
+                const same = next.content.querySelector('[data-question="' + CSS.escape(old.dataset.question) + '"]');
+                const id = old.dataset.question;
+                if (same && questions.get(id) === questionMarkup.get(id)) same.replaceWith(old);
+            }
+            panel.replaceChildren(next.content);
             lastRequests = requests;
+            questionMarkup = questions;
         }
         const busy = data.status.type !== 'idle';
         const nextTasks = JSON.stringify(data.tasks || []);
@@ -656,6 +783,7 @@ function refreshOpenCode(session, seq) {
             lastTasks = nextTasks;
         }
         $('ocTitle').textContent = data.session.title || 'Session';
+        reconcileWrites(view, serial, data);
         view.busy = busy;
         sessionStatus(view, true, data.status.message || (busy ? 'Agent working' : 'Ready for a task'));
         const changedTurns = data.messages.filter(({info}) => info.summary?.diffs?.length)
@@ -671,8 +799,9 @@ function refreshOpenCode(session, seq) {
 }
 
 async function handleOpenCode([, action, request, reply], session) {
+    const view = openCodeSession;
     if (['prompt','permission','question','rejectQuestion','cancel'].includes(action) &&
-        (!openCodeSession?.current() || !openCodeSession.fresh)) return;
+        (!view?.current() || !view.fresh || view.session !== session)) return;
     if (action === 'picker') return openCodeShowPicker();
     if (action === 'browse') return openCodeBrowseFolder(decodeURIComponent(request), true);
     if (action === 'choose' || action === 'choose-project') {
@@ -705,15 +834,11 @@ async function handleOpenCode([, action, request, reply], session) {
         return;
     }
     if (action === 'prompt') {
-        const prompt = $('ocPrompt');
-        const text = prompt.value;
-        await api('chat/prompt', {...data, ...openCodeCreatorScope(), text, agent: val('ocAgent'), skill: $('ocSkill')?.value});
-        if (prompt.value === text) {
-            prompt.value = '';
-            sessionStorage.removeItem('kiOpenCodeDraft:' + session);
-        }
-        return;
+        if (view.busy || !val('ocPrompt').trim()) return;
+        return sessionWrite(view, action, {...view.scope, text:val('ocPrompt'), agent:val('ocAgent'), skill:$('ocSkill')?.value});
     }
+    if (action === 'cancel') return view.busy && sessionWrite(view, action, {});
+    if (action === 'permission') return sessionWrite(view, action, {request, reply});
     if (action === 'question' || action === 'rejectQuestion') {
         const group = document.querySelector('[data-question="' + CSS.escape(request) + '"]');
         const answers = [...group.querySelectorAll('[data-chat-question]')].map(field => [
@@ -721,7 +846,7 @@ async function handleOpenCode([, action, request, reply], session) {
             ...(field.querySelector('[data-custom]')?.value.trim() ? [field.querySelector('[data-custom]').value.trim()] : [])
         ]);
         if (action === 'question' && answers.some(answer => !answer.length)) throw Error('Answer each question.');
-        return api('chat/question', {...data, request, answers, reject: action === 'rejectQuestion'});
+        return sessionWrite(view, action, {request, answers, reject: action === 'rejectQuestion'});
     }
     await api('chat/' + action, {...data, request, reply});
     if (action === 'start' || action === 'stop') await render();
@@ -1367,9 +1492,6 @@ document.addEventListener('change', e => {
     if (e.target.id === 'workflowMode' && editingWorkflow) editingWorkflow.mode=e.target.checked?'graph':'code';
     if (e.target.matches('[data-edge]')) syncWorkflowDom();
 });
-document.addEventListener('input', e => {
-    if (e.target.id === 'ocPrompt') sessionStorage.setItem('kiOpenCodeDraft:' + path()[2], e.target.value);
-});
 document.addEventListener('keydown', e => {
     if (e.target.matches('.wf-title') && editingWorkflow && e.key.startsWith('Arrow')) {
         const node = editingWorkflow.nodes.find(n=>n.id===e.target.dataset.drag);
@@ -1382,7 +1504,7 @@ document.addEventListener('keydown', e => {
     }
     if (e.target.id === 'ocPrompt' && e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) {
         e.preventDefault();
-        if (!$('ocSend').disabled) $('ocComposer').requestSubmit();
+        if (!e.repeat && !$('ocSend').disabled) $('ocComposer').requestSubmit();
     }
 });
 document.addEventListener('submit', e => {
@@ -1398,11 +1520,7 @@ document.addEventListener('submit', e => {
         e.preventDefault();
         const send = $('ocSend');
         if (send.disabled || !val('ocPrompt').trim()) return;
-        send.disabled = true;
-        form.dataset.sending = 'true';
-        handle('oc/prompt').catch(failure).finally(() => {
-            delete form.dataset.sending;
-        });
+        handle('oc/prompt').catch(failure);
     }
 });
 document.addEventListener('pointerdown',e=>{const title=e.target.closest('[data-drag]');if(title&&!e.target.closest('button'))draggingWorkflowNode={id:title.dataset.drag,dx:e.clientX,dy:e.clientY};});

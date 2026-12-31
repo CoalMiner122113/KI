@@ -151,6 +151,8 @@ body.oc-mode {
 .oc-requests { max-height: 36vh; overflow: auto; padding: 0 20px; }
 .oc-mode .oc-request { border-color: #aa7947; background: var(--oc-panel); margin: 6px 0; }
 .oc-mode .oc-request fieldset { border-color: var(--oc-edge); }
+.oc-outcome { padding-inline: 20px; font-size: 13px; overflow-wrap: anywhere; }
+.oc-outcome button { margin-left: 8px; }
 .oc-composer { margin: 12px 20px 17px; border: 1px solid var(--oc-edge); background: var(--oc-panel); border-radius: 8px; flex-shrink: 0; }
 .oc-mode #ocPrompt { width: 100%; min-height: 86px; resize: vertical; padding: 12px; border: 0; background: transparent; vertical-align: top; }
 .oc-composer-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--oc-edge); padding: 7px 9px; }
