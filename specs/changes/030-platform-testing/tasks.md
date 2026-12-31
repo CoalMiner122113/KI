@@ -7,4 +7,4 @@
 5. Run the Node suite, global and strict spec checks and diff checks. Verify a complete diff against the synchronized base. Push tested increments to cloud and report exact IDs, dated evidence and remaining native checks (PT-05).
 6. Pin one candidate. Record the Mac run on the integrated result including any corrections. Publish main and tag the input after success. Verify synchronization in the next cloud session (PT-05).
 
-See [Linux evidence](evidence/2026-12-26-linux.md) for steps 1–5. Step 6 awaits [Mac review](evidence/mac-checklist.md).
+See [Linux evidence](evidence/2026-12-26-linux.md) for steps 1–5. See [Mac integration evidence](evidence/2026-12-31-mac.md) for step 6. The next cloud session must incorporate main and rerun the platform checks.

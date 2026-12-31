@@ -324,7 +324,10 @@ const inferenceWorkspace = (() => {
             }
             $('if-observation').innerHTML = status + (local ? '<div class="actions"><button id="if-refresh">Refresh status</button></div>' : '');
         }
-        form.addEventListener('input',update);
+        form.addEventListener('input', e => {
+            // The runtime's change handler rebuilds the fields before updating the preview.
+            if (e.target.id !== 'if-runtime') update();
+        });
         $('if-format').onchange = () => { format = val('if-format'); update(); };
         function chooseRuntime(runtime) {
             if (profile.runtime === runtime) return;

@@ -196,6 +196,12 @@ def exercise(page, fixture):
     page.locator("#if-model").wait_for()
     assert page.locator("#if-model").input_value() == "fixture-local"
     assert fixture.hub.config("inference_profiles", {}) == {}
+    page.locator("#if-runtime").select_option("custom")
+    assert page.locator("#if-models").count() == 1
+    assert page.locator("#if-model").input_value() == ""
+    page.locator("#if-runtime").select_option("ki")
+    assert page.locator("#if-model").input_value() == "fixture-local"
+    assert fixture.hub.config("inference_profiles", {}) == {}
     page.locator("#if-evals").click()
     page.locator("#ev-summary").wait_for()
     assert "fixture local" in page.locator("#ev-summary").inner_text().lower()

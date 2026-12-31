@@ -1,6 +1,6 @@
 # Mac acceptance for 030-platform-testing
 
-**Pending.** The Mac owns integration, native acceptance and the main branch.
+[Mac integration evidence](2026-12-31-mac.md) covers Cloud 03–08. The Mac owns integration, native acceptance and the main branch.
 
 1. Fetch both branches. Record the existing main commit B and the exact cloud input C from the Linux handoff. Check ownership and review the diff. Use an isolated checkout of B. Merge C with history intact. Later commits on cloud wait for another cycle.
 2. Run these checks on the integrated source with native utilities, loopback access and executable temporary storage. Use disposable services and synthetic fixtures. Leave the installed hub untouched.
