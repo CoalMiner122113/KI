@@ -157,8 +157,11 @@ async function main() {
     const page = await context.newPage();
     const launch = Math.floor(Date.now() / 1000 + 45) + "." + randomBytes(16).toString("hex");
     const signature = createHmac("sha256", key).update("savour-launch:" + launch).digest("hex");
+    const session = page.waitForRequest(origin + "/api/session");
     await page.goto(origin + "/#key=" + launch + "." + signature);
     assert.ok(page.url() === origin + "/");
+    // Same-origin referrers keep WebKit's POST Origin valid. No launch ticket leaves the page URL.
+    assert.equal(await (await session).headerValue("referer"), origin + "/");
     await recipes(page);
     console.log("PASS starter library, cookbook, create, photo, favorite, portions, edit, reload and search");
     await staleSave(page, origin);

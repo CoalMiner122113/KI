@@ -161,6 +161,7 @@ class Clients(unittest.TestCase):
         self.admin("connections", dict(action="host", host="public.example.org"), 400)
         self.admin("connections", dict(action="enroll", scope="browser", label="x"), 400)
         self.request("/api/library", admin=True, Origin="https://evil.invalid", code=403)
+        self.request("/api/session", {}, Origin="null", code=403)
         self.request("/api/library", admin=True, Host="mac.example.ts.net", code=403)
         self.request(DEVICE + "library", token=phone, Host="unknown.example.ts.net", code=403)
         self.request(DEVICE + "library", token=phone, Origin=self.url, code=403)

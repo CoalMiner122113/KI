@@ -4,6 +4,9 @@ export async function request(path: string, options?: RequestInit) {
   const response = await fetch(path, {
     ...options,
     mode: "same-origin",
+    // Safari sends Origin: null for POSTs under the page's no-referrer policy.
+    // Keep the local Origin check intact and never send a referrer off-site.
+    referrerPolicy: "same-origin",
     redirect: "error",
     cache: "no-store",
   });
