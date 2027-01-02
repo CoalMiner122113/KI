@@ -1,6 +1,6 @@
 # Keep a companion signed on one iPhone
 
-Use the KI platform checkout on the Mac. Each of `storylight`, `learning`, `creator` and `wishlist` can be enrolled for one phone. Account limits, capabilities and signing requirements still apply. In particular, check Wishlist's iCloud and extension entitlements with your team. The [Storylight physical trial](evidence/2027-01-02-enrollment.md) verified that an in-place reinstall preserved the library and reading progress. A renewal with a later expiry still needs verification.
+Use the KI platform checkout on the Mac. Each of `storylight`, `inventory`, `learning`, `creator` and `wishlist` can be enrolled for one phone. Account limits, capabilities and signing requirements still apply. In particular, check Wishlist's iCloud and extension entitlements with your team. The [Storylight physical trial](evidence/2027-01-02-enrollment.md) verified that an in-place reinstall preserved the library and reading progress. The [Inventory trial](evidence/2027-01-02-inventory.md) verified that the phone refreshed its existing copy after reinstalling. A renewal with a later expiry still needs verification.
 
 ## Check status
 
@@ -26,7 +26,7 @@ Enter the team ID and phone name privately. Typing `INSTALL` authorizes a signed
 
 ## Turn on renewal
 
-The operator selected this policy for the verified Storylight installation.
+The operator selected the same policy for Storylight and Inventory. Substitute `inventory` for `storylight` in the commands to manage Inventory. Each app uses its own source revision, receipt and signing deadline.
 
 ```sh
 python3 ki_ctl.py ios enable storylight --interval-days 6 --tailscale-first --provision

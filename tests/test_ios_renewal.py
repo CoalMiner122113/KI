@@ -317,6 +317,29 @@ class RenewalTest(unittest.TestCase):
         self.assertEqual(publish.call_count, 2)
         self.assertEqual(device.call_count, 2)
 
+    def test_inventory_has_an_independent_job_on_storylights_schedule(self):
+        self.assertEqual(ir.BUNDLES["inventory"], "local.ki.inventory-companion")
+        storylight = ir.HOME / "storylight"
+        storylight.mkdir(parents=True)
+        ir.store(storylight, self.record)
+        folder = ir.HOME / "inventory"
+        folder.mkdir()
+        ir.store(folder, dict(self.record, name="inventory", bundle=ir.BUNDLES["inventory"], enabled=False))
+        self.mock(ir, "installed", return_value=("1.0", "4"))
+        self.external.side_effect = None
+        self.external.return_value.returncode = 1
+        with patch("builtins.input", return_value="ENABLE"), patch("sys.stdout", new_callable=io.StringIO):
+            ir.control(Namespace(command="enable", app="inventory", provision=True,
+                                 tailscale=False, tailscale_first=True, interval_days=6))
+        job = plistlib.loads((ir.AGENTS / "local.ki.renew.inventory.plist").read_bytes())
+        self.assertEqual(job["Label"], "local.ki.renew.inventory")
+        self.assertEqual(job["ProgramArguments"][-3:], [str(folder / "run.py"), "run", "inventory"])
+        self.assertEqual(job["StartCalendarInterval"], ir.schedule("storylight")["StartCalendarInterval"])
+        saved = json.loads((folder / "receipt.json").read_bytes())
+        self.assertTrue(all(saved[k] for k in ("enabled", "provision", "tailscale", "tailscale_first")))
+        self.assertEqual(saved["interval_days"], 6)
+        self.assertEqual(json.loads((storylight / "receipt.json").read_bytes()), self.record)
+
     def test_activate_existing_verified_enrollment(self):
         self.record["enabled"] = False
         folder = ir.HOME / "storylight"
