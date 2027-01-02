@@ -32,6 +32,7 @@ struct SnapshotChecks {
         {"limit":0,"textHidden":true,"chapterID":"\(legacy.content.chapters[0].id)","paragraph":0,"bookmarks":["traveler"]}
         """.utf8))
         precondition(oldState.imageHidden == nil && oldState.textMode == nil && oldState.textHidden)
+        precondition(oldState.lastReadAt == nil)
         precondition(oldState.position(.summary, for: legacy.content.chapters[0]) == 0)
 
         do {
@@ -49,6 +50,26 @@ struct SnapshotChecks {
         precondition(FileManager.default.fileExists(atPath: volume.folder.appendingPathComponent(shared!.file).path))
         try library.install(original)
         let book = library.books.first { $0.id == original.manifest.key }!
+        precondition(oldState.resumeIndex(in: book) == 0)
+        precondition(library.state(for: book).resumeIndex(in: book) == nil)
+        library.update(volume) {
+            $0.chapterID = volume.content.chapters[0].id
+            $0.lastReadAt = Date(timeIntervalSince1970: 10)
+        }
+        library.update(book) {
+            $0.limit = 1
+            $0.chapterID = book.content.chapters[1].id
+            $0.lastReadAt = Date(timeIntervalSince1970: 20)
+        }
+        precondition(library.readingPick?.id == book.id && library.state(for: book).resumeIndex(in: book) == 1)
+        library.update(book) { $0.limit = 0 }
+        let lowered = Library(root: root)
+        precondition(lowered.state(for: book).resumeIndex(in: book) == nil && lowered.readingPick?.id == volume.id)
+        var stale = lowered.state(for: book)
+        stale.limit = Int.max
+        precondition(stale.spoilerLimit(in: book) == 1)
+        stale.chapterID = "missing"
+        precondition(stale.resumeIndex(in: book) == nil)
         try library.suggest("Make the key easier to see.",
                             target: .image(book.content.chapters[0].scenes[0]), book: book)
         library.update(book) {
@@ -72,6 +93,7 @@ struct SnapshotChecks {
         try recovered.install(refresh)
         let updated = recovered.books.first { $0.id == book.id }!
         precondition(updated.content.chapters.count == 1 && updated.folder.path != book.folder.path)
+        precondition(recovered.readingPick?.id == updated.id && recovered.state(for: updated).resumeIndex(in: updated) == 0)
         precondition(recovered.state(for: updated).textHidden)
         precondition(recovered.state(for: updated).sceneID == "lighthouse")
         precondition(recovered.state(for: updated).bookmarks.contains("traveler"))

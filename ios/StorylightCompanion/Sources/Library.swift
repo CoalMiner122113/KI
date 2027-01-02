@@ -11,6 +11,7 @@ struct ReadingState: Codable {
     var limit: Int = 0
     var textHidden = false
     var chapterID: String?
+    var lastReadAt: Date?
     var sceneID: String?
     var paragraph: Int?
     var bookmarks: Set<String> = []
@@ -21,6 +22,16 @@ struct ReadingState: Codable {
     struct ChapterPositions: Codable {
         var fullText: Int?
         var summary: Int?
+    }
+
+    func spoilerLimit(in book: InstalledBook) -> Int {
+        max(0, min(limit, book.content.chapters.count - 1))
+    }
+
+    func resumeIndex(in book: InstalledBook) -> Int? {
+        guard let chapterID, let index = book.content.chapters.firstIndex(where: { $0.id == chapterID }),
+              index <= spoilerLimit(in: book) else { return nil }
+        return index
     }
 
     func position(_ mode: ChapterTextMode, for chapter: Snapshot.Chapter) -> Int? {
@@ -121,6 +132,20 @@ final class Library: ObservableObject {
     }
 
     func state(for book: InstalledBook) -> ReadingState { reading[book.id] ?? ReadingState() }
+
+    // Prefer a visible saved place. Older installations have chapter IDs but no timestamps.
+    var readingPick: InstalledBook? {
+        books.max { a, b in
+            let left = state(for: a), right = state(for: b)
+            let leftSaved = left.resumeIndex(in: a) != nil
+            let rightSaved = right.resumeIndex(in: b) != nil
+            if leftSaved != rightSaved { return rightSaved }
+            if leftSaved && left.lastReadAt != right.lastReadAt {
+                return (left.lastReadAt ?? .distantPast) < (right.lastReadAt ?? .distantPast)
+            }
+            return a.manifest.exportedAt < b.manifest.exportedAt
+        }
+    }
 
     func update(_ book: InstalledBook, _ change: (inout ReadingState) -> Void) {
         var state = state(for: book)

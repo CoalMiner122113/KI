@@ -28,6 +28,7 @@ struct ChapterScreen: View {
     }
     private var hasText: Bool { evidence != nil || !textModes.isEmpty }
     private var hasImage: Bool { !chapter.scenes.isEmpty }
+    private var canSwitchMode: Bool { panels.text && textModes.count == 2 && evidence == nil }
     private var panels: (text: Bool, image: Bool) {
         let textHidden = sourceTextHidden ?? saved.textHidden
         let imageHidden = sourceImageHidden ?? saved.imageHidden ?? false
@@ -44,26 +45,42 @@ struct ChapterScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button("All chapters", systemImage: "list.bullet") { openChapter(-1) }
-                Spacer(minLength: 12)
-                Button("Previous chapter", systemImage: "chevron.left") { openChapter(index - 1) }
-                    .labelStyle(.iconOnly).disabled(index == 0)
-                Button("Next chapter", systemImage: "chevron.right") { openChapter(index + 1) }
-                    .labelStyle(.iconOnly).disabled(index + 1 == book.content.chapters.count)
+            HStack(spacing: 4) {
                 if let returnToWorld {
                     Button("Back to article", systemImage: "arrow.uturn.backward", action: returnToWorld)
+                } else {
+                    Button("All chapters", systemImage: "list.bullet") { openChapter(-1) }
                 }
+                Text(chapter.title).font(.headline).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                Button("Previous chapter", systemImage: "chevron.left") { openChapter(index - 1) }
+                    .disabled(index == 0)
+                Button("Next chapter", systemImage: "chevron.right") { openChapter(index + 1) }
+                    .disabled(index + 1 == book.content.chapters.count)
             }
-            .font(.subheadline)
-            .padding(.horizontal)
-            .padding(.bottom, 6)
-            Text(chapter.title).font(.headline).lineLimit(2).padding(.horizontal)
-                .accessibilityAddTraits(.isHeader)
-            ViewThatFits(in: .horizontal) {
-                HStack { panelControls }
-                VStack(alignment: .leading) { panelControls }
-            }.font(.subheadline).padding(.horizontal).padding(.vertical, 4)
+            .labelStyle(.iconOnly).buttonStyle(ReaderButton())
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            if (hasImage && hasText) || canSwitchMode {
+                HStack(spacing: 8) {
+                    if canSwitchMode {
+                        Picker("Chapter text mode", selection: Binding(get: { mode }, set: { value in
+                            library.update(book) { $0.textMode = value }
+                        })) {
+                            ForEach(textModes, id: \.self) { choice in Text(choice.title).tag(choice) }
+                        }
+                        .pickerStyle(.segmented)
+                    } else {
+                        Text(evidence != nil ? "Source view" : panels.text ? mode.title : "Scene view").sectionLabel()
+                        Spacer()
+                    }
+                    if hasText && hasImage { panelControls }
+                }
+                .padding(.horizontal, 16).padding(.bottom, 8)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            }
+            Divider()
             GeometryReader { area in
                 let split = panels.text && panels.image
                 let panelHeight = split ? max(0, (area.size.height - 1) / 2) : area.size.height
@@ -102,6 +119,7 @@ struct ChapterScreen: View {
             if evidence == nil {
                 library.update(book) { state in
                     state.chapterID = chapter.id
+                    state.lastReadAt = .now
                     state.sceneID = scene
                     state.paragraph = chapter.textModes.first == .summary ? summaryParagraph : fullParagraph
                 }
@@ -116,31 +134,24 @@ struct ChapterScreen: View {
     }
 
     @ViewBuilder private var panelControls: some View {
-        if hasText && hasImage {
-            Button(panels.text ? "Hide text" : "Show text", systemImage: panels.text ? "eye.slash" : "text.alignleft") {
-                let hide = panels.text
-                if evidence != nil {
-                    if !hide { sourceParagraph = -1 }
-                    sourceTextHidden = hide
-                } else {
-                    library.update(book) { $0.textHidden = hide }
-                }
+        Button(panels.text ? "Hide text" : "Show text", systemImage: "text.alignleft") {
+            let hide = panels.text
+            if evidence != nil {
+                if !hide { sourceParagraph = -1 }
+                sourceTextHidden = hide
+            } else {
+                library.update(book) { $0.textHidden = hide }
             }
-            .disabled(panels.text && !panels.image)
-            Button(panels.image ? "Hide image" : "Show image", systemImage: panels.image ? "eye.slash" : "photo") {
-                let hide = panels.image
-                if evidence != nil { sourceImageHidden = hide }
-                else { library.update(book) { $0.imageHidden = hide } }
-            }
-            .disabled(panels.image && !panels.text)
         }
-        if panels.text && textModes.count == 2 && evidence == nil {
-            Picker("Chapter text mode", selection: Binding(get: { mode }, set: { value in
-                library.update(book) { $0.textMode = value }
-            })) {
-                ForEach(textModes, id: \.self) { choice in Text(choice.title).tag(choice) }
-            }.pickerStyle(.segmented).frame(minWidth: 160, idealWidth: 210)
+        .labelStyle(.iconOnly).buttonStyle(ReaderButton(active: panels.text))
+        .disabled(panels.text && !panels.image)
+        Button(panels.image ? "Hide image" : "Show image", systemImage: "photo") {
+            let hide = panels.image
+            if evidence != nil { sourceImageHidden = hide }
+            else { library.update(book) { $0.imageHidden = hide } }
         }
+        .labelStyle(.iconOnly).buttonStyle(ReaderButton(active: panels.image))
+        .disabled(panels.image && !panels.text)
     }
 
     private func savePosition(_ value: Int?, in textMode: ChapterTextMode) {
@@ -156,6 +167,7 @@ struct ChapterScreen: View {
                         ArtworkView(artwork: image, folder: book.folder)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(image.title)
                     .accessibilityHint("Opens scene details")
                     .tag(Optional(image.id))
                 }
@@ -173,11 +185,12 @@ struct ChapterScreen: View {
                         scene = chapter.scenes[position + 1].id
                     }
                     .labelStyle(.iconOnly).disabled(position == chapter.scenes.count - 1)
-                }.padding(.bottom, 4)
+                }.buttonStyle(ReaderButton()).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
         }
-        .padding(.horizontal)
+        .padding(.top, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(KI.panel)
     }
 
     private var textPane: some View {
@@ -189,22 +202,39 @@ struct ChapterScreen: View {
                                 evidence.origin == "recap" ? "Source recap excerpt" : "Analysis excerpt")
                             .font(.headline)
                         Text(evidence.quote)
-                    }.id(-1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14).panel(KI.soft).id(-1)
                 }
                 if textModes.count == 1 {
                     Text(mode == .summary ? "Full text unavailable" : "Summary unavailable")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 ForEach(Array(chapter.blocks(for: mode).enumerated()), id: \.offset) { offset, text in
-                    Text(text).frame(maxWidth: .infinity, alignment: .leading).id(offset)
+                    Text(text).font(.system(.title3, design: .serif)).lineSpacing(6)
+                        .frame(maxWidth: .infinity, alignment: .leading).id(offset)
                 }
             }
             .scrollTargetLayout()
-            .padding(.bottom)
+            .padding(.vertical, 20)
         }
         .scrollPosition(id: position)
-        .padding(.horizontal)
+        .padding(.horizontal, 22)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct ReaderButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    var active = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(minWidth: 44, minHeight: 44)
+            .foregroundStyle(KI.leaf)
+            .background(active ? KI.soft : .clear, in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+            .opacity(enabled ? (configuration.isPressed ? 0.55 : 1) : 0.4)
     }
 }
 
@@ -219,17 +249,22 @@ struct ImageDetail: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    ArtworkView(artwork: image, folder: book.folder).frame(height: 300)
+                    ArtworkView(artwork: image, folder: book.folder).frame(height: 340).panel()
                     DisclosureGroup("Scene description", isExpanded: $descriptionShown) {
                         Text(image.description ?? "No scene description was included in this snapshot.")
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 8)
                     }
-                    Button("Suggest improvement", systemImage: "photo.badge.plus") { suggesting = true }
+                    .padding(14).panel()
+                    if image.targetId != nil {
+                        Button("Suggest improvement", systemImage: "photo.badge.plus") { suggesting = true }
+                            .buttonStyle(PrimaryButton())
+                    }
                 }.padding()
             }
+            .background(KI.page)
             .navigationTitle(image.title)
-            .navigationBarTitleDisplayMode(.inline)
+            .storylightBar()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .sheet(isPresented: $suggesting) { FeedbackComposer(book: book, target: .image(image)) }
@@ -239,13 +274,14 @@ struct ImageDetail: View {
 struct ArtworkView: View {
     let artwork: Snapshot.Artwork
     let folder: URL
+    var cropped = false
     @State private var thumbnail: UIImage?
 
     var body: some View {
         GeometryReader { geometry in
             Group {
                 if let thumbnail {
-                    Image(uiImage: thumbnail).resizable().scaledToFit()
+                    Image(uiImage: thumbnail).resizable().aspectRatio(contentMode: cropped ? .fill : .fit)
                         .accessibilityLabel(artwork.role == "reference" ? artwork.description ?? artwork.title : artwork.title)
                 } else {
                     Color(.secondarySystemBackground).overlay {
@@ -262,7 +298,7 @@ struct ArtworkView: View {
                       let frame = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                         kCGImageSourceCreateThumbnailFromImageAlways: true,
                         kCGImageSourceCreateThumbnailWithTransform: true,
-                        kCGImageSourceThumbnailMaxPixelSize: 1600,
+                        kCGImageSourceThumbnailMaxPixelSize: cropped ? 180 : 1600,
                       ] as CFDictionary) else { return nil as UIImage? }
                 return UIImage(cgImage: frame)
             }.value

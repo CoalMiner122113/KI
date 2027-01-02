@@ -8,13 +8,32 @@ extension UTType {
 @main
 struct StorylightApp: App {
     @StateObject private var library = Library()
+    @AppStorage("appearance") private var appearance = Appearance.system
 
     var body: some Scene {
         WindowGroup {
-            LibraryScreen().environmentObject(library)
-                .tint(Color(red: 0.40, green: 0.31, blue: 0.70))
+            LibraryScreen(appearance: $appearance).environmentObject(library)
+                .foregroundStyle(KI.ink).tint(KI.leaf)
+                .preferredColorScheme(appearance.scheme)
         }
     }
+}
+
+enum Appearance: String, CaseIterable {
+    case system = "System", light = "Light", dark = "Dark"
+
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
+private struct BookRoute: Hashable {
+    let key: String
+    var resume = false
 }
 
 struct LibraryScreen: View {
@@ -25,6 +44,9 @@ struct LibraryScreen: View {
     }
 
     @EnvironmentObject private var library: Library
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Binding var appearance: Appearance
+    @State private var removal: InstalledBook?
     @State private var selecting = false
     @State private var loading = false
     @State private var pending: SnapshotArchive?
@@ -48,33 +70,44 @@ struct LibraryScreen: View {
 
     var body: some View {
         NavigationStack {
-            bookList
-                .navigationTitle("Library")
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Feedback", systemImage: "tray") { showFeedback = true }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Import", systemImage: "square.and.arrow.down") { selecting = true }
-                            .disabled(loading)
-                    }
+            VStack(spacing: 0) {
+                header
+                if showFeedback { FeedbackOutbox() }
+                else if loading {
+                    ProgressView("Checking snapshot").frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    shelf
                 }
-                .navigationDestination(for: String.self) { key in
-                    if let book = library.books.first(where: { $0.id == key }) {
-                        BookScreen(book: book).id(book.manifest.snapshotId)
-                    }
+            }
+            .background(KI.page)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("Library")
+            .navigationDestination(for: BookRoute.self) { route in
+                if let book = library.books.first(where: { $0.id == route.key }) {
+                    BookScreen(book: book, startChapter: route.resume ? library.state(for: book).resumeIndex(in: book) ?? 0 : nil)
+                        .id(book.manifest.snapshotId)
                 }
+            }
+        }
+        .confirmationDialog("Remove “\(removal?.manifest.title ?? "")” from this iPhone?",
+                            isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }),
+                            titleVisibility: .visible, presenting: removal) { book in
+            Button("Remove copy", role: .destructive) {
+                do { try library.remove(book) } catch { self.error = error.localizedDescription }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("This clears the local reading position and bookmarks. Saved suggestions and the Mac copy stay intact.")
         }
         .fileImporter(isPresented: $selecting, allowedContentTypes: [.storylightSnapshot]) { result in
             do { open(try result.get()) } catch { self.error = error.localizedDescription }
         }
         .onOpenURL { open($0) }
-        .sheet(isPresented: $showFeedback) { FeedbackOutbox() }
         .confirmationDialog("Import reading snapshot?", isPresented: $confirmation, titleVisibility: .visible) {
             Button("Import snapshot") {
                 defer { pending = nil }
                 if let pending {
-                    do { try library.install(pending) } catch { self.error = error.localizedDescription }
+                    do { try library.install(pending); showFeedback = false } catch { self.error = error.localizedDescription }
                 }
             }
             Button("Cancel", role: .cancel) { pending = nil }
@@ -90,41 +123,162 @@ struct LibraryScreen: View {
         } message: { Text(error ?? library.persistenceError ?? "") }
     }
 
-    private var bookList: some View {
-        Group {
-            if loading {
-                ProgressView("Checking snapshot")
-            } else if library.books.isEmpty {
-                ContentUnavailableView {
-                    Label("Your library is empty", systemImage: "books.vertical")
-                } description: {
-                    Text("Export a reading snapshot from Storylight on your Mac.")
-                } actions: {
-                    Button("Import snapshot") { selecting = true }.buttonStyle(.borderedProminent)
+    private var header: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                Text("KI").font(.title3.bold()).tracking(-1)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .overlay { RoundedRectangle(cornerRadius: 8).stroke(KI.quiet.opacity(0.6)) }
+                Text("Storylight").font(.headline)
+                Spacer()
+                Menu {
+                    Picker("Appearance", selection: $appearance) {
+                        ForEach(Appearance.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
+                    }
+                } label: {
+                    Image(systemName: "circle.lefthalf.filled").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Appearance").accessibilityValue(appearance.rawValue)
+            }
+            .padding(.leading, 18).padding(.trailing, 8)
+            .foregroundStyle(.white).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            NavigationStrip {
+                NavigationChoice(title: "Library", symbol: "books.vertical", selected: !showFeedback) {
+                    showFeedback = false
+                }
+                NavigationChoice(title: "Feedback", symbol: "tray", selected: showFeedback, count: library.feedback.count) {
+                    showFeedback = true
+                }
+            }
+        }
+        .background(KI.forest.ignoresSafeArea(edges: .top))
+    }
+
+    private var shelf: some View {
+        Page {
+            let heading = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout())
+            heading {
+                Text("Library").pageTitle()
+                if !typeSize.isAccessibilitySize { Spacer() }
+                if !library.books.isEmpty {
+                    Button("Import", systemImage: "plus") { selecting = true }
+                        .buttonStyle(PrimaryButton())
+                }
+            }
+            if let book = library.readingPick {
+                readingLink(book)
+                ForEach(groups) { group in
+                    Text(group.title ?? "Books").sectionLabel()
+                    ForEach(group.books) { book in
+                        bookRow(book)
+                    }
                 }
             } else {
-                List {
-                    ForEach(groups) { group in
-                        Section(group.title ?? "Books") {
-                            ForEach(group.books) { book in
-                                NavigationLink(value: book.id) {
-                                    VStack(alignment: .leading) {
-                                        Text(book.manifest.title).font(.headline)
-                                        Text(book.manifest.exportedAt, format: .dateTime.month().day().year())
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                                .swipeActions {
-                                    Button("Remove copy", role: .destructive) {
-                                        do { try library.remove(book) } catch { self.error = error.localizedDescription }
-                                    }
-                                }
-                            }
-                        }
+                welcome
+            }
+        }
+    }
+
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            Spotlight {
+                VStack(alignment: .leading, spacing: 14) {
+                    Image(systemName: "book.pages.fill").font(.largeTitle).foregroundStyle(KI.mint)
+                    Text("Read offline").font(.title.bold()).accessibilityAddTraits(.isHeader)
+                    Text("Bring a book from your Mac to explore its chapters, characters and artwork on this iPhone.")
+                        .foregroundStyle(KI.quiet)
+                    Button("Import snapshot", systemImage: "square.and.arrow.down") { selecting = true }
+                        .buttonStyle(.borderedProminent).controlSize(.large).tint(KI.mint).foregroundStyle(KI.forest)
+                }
+            }
+            Text("From your Mac").sectionLabel()
+            VStack(alignment: .leading, spacing: 16) {
+                Label("Open the book menu in Storylight and choose Export for iPhone.", systemImage: "macbook")
+                Divider()
+                Label("AirDrop the snapshot to this iPhone or open it from Files.", systemImage: "square.and.arrow.down")
+            }
+            .font(.subheadline).labelStyle(.titleAndIcon)
+            .padding(18).frame(maxWidth: .infinity, alignment: .leading).panel()
+        }
+    }
+
+    private func readingLink(_ book: InstalledBook) -> some View {
+        let saved = library.state(for: book).resumeIndex(in: book)
+        let index = saved ?? 0
+        let total = book.content.chapters.count
+        return NavigationLink(value: BookRoute(key: book.id, resume: true)) {
+            Spotlight {
+                HStack(spacing: 16) {
+                    if !typeSize.isAccessibilitySize {
+                        chapterGauge(index, total: total)
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(saved == nil ? "Start reading" : "Continue reading")
+                            .font(.system(.caption, design: .monospaced, weight: .semibold))
+                            .textCase(.uppercase).tracking(1).foregroundStyle(KI.mint)
+                            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                        Text(book.manifest.title).font(.title2.bold())
+                        Text(book.content.chapters[index].title).font(.subheadline).foregroundStyle(KI.quiet)
+                    }
+                    if !typeSize.isAccessibilitySize {
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").foregroundStyle(KI.mint)
                     }
                 }
             }
         }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("readingPick")
+    }
+
+    private func chapterGauge(_ index: Int, total: Int) -> some View {
+        ZStack {
+            Circle().stroke(KI.quiet.opacity(0.3), lineWidth: 5)
+            Circle().trim(from: 0, to: CGFloat(index + 1) / CGFloat(total))
+                .stroke(KI.mint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            VStack(spacing: 0) {
+                Text("Ch.").font(.caption).foregroundStyle(KI.quiet)
+                Text("\(index + 1)").font(.title2.bold()).minimumScaleFactor(0.6)
+            }.padding(6)
+        }
+        .frame(width: 65, height: 65).dynamicTypeSize(...DynamicTypeSize.large)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Chapter \(index + 1) of \(total)")
+    }
+
+    private func bookRow(_ book: InstalledBook) -> some View {
+        let count = book.content.chapters.count
+        return HStack(spacing: 0) {
+            NavigationLink(value: BookRoute(key: book.id)) {
+                HStack(spacing: 14) {
+                    if !typeSize.isAccessibilitySize {
+                        Image(systemName: "book.closed.fill")
+                            .font(.title2).foregroundStyle(KI.leaf)
+                            .frame(width: 46, height: 60)
+                            .background(KI.soft, in: RoundedRectangle(cornerRadius: 9))
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(book.manifest.title).font(.headline)
+                        Text("\(count) \(count == 1 ? "chapter" : "chapters") · \(book.manifest.exportedAt.formatted(date: .abbreviated, time: .omitted))")
+                            .font(.subheadline).foregroundStyle(KI.dim)
+                        Text("World \(book.manifest.worldCoverage)/\(count) · Summaries \(book.manifest.recapCoverage)/\(count)")
+                            .font(.caption).foregroundStyle(KI.dim)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 14).padding(.vertical, 16).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens World")
+            .accessibilityIdentifier("openBook")
+            Menu {
+                Button("Remove copy", systemImage: "trash", role: .destructive) { removal = book }
+            } label: {
+                Image(systemName: "ellipsis").dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Options for \(book.manifest.title)")
+        }.panel()
     }
 
     private func open(_ url: URL) {
@@ -148,345 +302,6 @@ struct LibraryScreen: View {
                 confirmation = true
             } catch {
                 self.error = error.localizedDescription
-            }
-        }
-    }
-}
-
-struct BookScreen: View {
-    private struct Jump: Identifiable {
-        let id = UUID()
-        let chapter: Int
-        let evidence: Snapshot.Evidence?
-    }
-
-    @EnvironmentObject private var library: Library
-    let book: InstalledBook
-    @State private var tab = "World"
-    @State private var navigation: [String] = []
-    @State private var query = ""
-    @State private var bookmarksOnly = false
-    @State private var charactersWithImages = false
-    @State private var limitMenu = false
-    @State private var future: Jump?
-    @State private var chapterJump: Jump?
-    @State private var feedbackTarget: FeedbackTarget?
-
-    private var limit: Int { min(library.state(for: book).limit, book.content.chapters.count - 1) }
-
-    private var articles: [Snapshot.VisibleArticle] {
-        book.content.articles.compactMap { $0.view(through: limit) }.sorted {
-            $0.name.localizedStandardCompare($1.name) == .orderedAscending
-        }
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Picker("Book view", selection: $tab) {
-                Text("World").tag("World")
-                Text("Chapters").tag("Chapters")
-            }
-            .pickerStyle(.segmented).padding(.horizontal).padding(.bottom, 8)
-            if tab == "World" {
-                if let id = navigation.last, let article = articles.first(where: { $0.id == id }) {
-                    articleView(article).id(id)
-                } else {
-                    world
-                }
-            } else if let jump = chapterJump {
-                ChapterScreen(book: book, index: jump.chapter, evidence: jump.evidence,
-                              returnToWorld: jump.evidence == nil ? nil : returnToWorld,
-                              openChapter: { request($0) })
-                    .id(jump.id)
-            } else {
-                chapterList
-            }
-        }
-        .navigationTitle(book.manifest.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Spoiler limit", systemImage: "eye.slash") { limitMenu = true }
-            }
-        }
-        .sheet(isPresented: $limitMenu) {
-            NavigationStack {
-                List(Array(book.content.chapters.enumerated()), id: \.element.id) { index, _ in
-                    Button {
-                        library.update(book) { $0.limit = index }
-                        if let jump = chapterJump, jump.chapter > index { chapterJump = nil }
-                        limitMenu = false
-                    } label: {
-                        HStack {
-                            Text("Chapter \(index + 1)")
-                            Spacer()
-                            if index == limit { Image(systemName: "checkmark").accessibilityLabel("Selected") }
-                        }
-                    }
-                }
-                .navigationTitle("Through chapter…")
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { limitMenu = false } } }
-            }
-        }
-        .sheet(item: $feedbackTarget) { target in
-            FeedbackComposer(book: book, target: target)
-        }
-        .alert("Reveal chapter \((future?.chapter ?? limit) + 1)?",
-               isPresented: Binding(get: { future != nil }, set: { if !$0 { future = nil } }),
-               presenting: future) { jump in
-            Button("Reveal chapter") {
-                library.update(book) { $0.limit = jump.chapter }
-                show(jump)
-                future = nil
-            }
-            Button("Cancel", role: .cancel) { future = nil }
-        } message: { _ in
-            Text("This raises the spoiler limit for the book.")
-        }
-    }
-
-    private var world: some View {
-        let visible = articles.filter { $0.matches(query) && (!bookmarksOnly || library.state(for: book).bookmarks.contains($0.id)) }
-        return List {
-            Section {
-                TextField("Search names and aliases", text: $query)
-                    .textInputAutocapitalization(.never)
-                Toggle("Bookmarks only", isOn: $bookmarksOnly)
-                Toggle("Characters with reference images", isOn: $charactersWithImages)
-            }
-            ForEach(["Characters", "Equipment"], id: \.self) { label in
-                let isCharacters = label == "Characters"
-                let entries = visible.filter {
-                    ($0.kind == "character") == isCharacters &&
-                    (!isCharacters || !charactersWithImages || !$0.images.isEmpty)
-                }
-                if !entries.isEmpty || (isCharacters && charactersWithImages) {
-                    Section(label) {
-                        if entries.isEmpty {
-                            Text("No matching characters with reference images.").foregroundStyle(.secondary)
-                        }
-                        ForEach(entries) { article in
-                            Button { navigation.append(article.id) } label: {
-                                HStack {
-                                    Text(article.name)
-                                    Spacer()
-                                    if !article.images.isEmpty {
-                                        Image(systemName: "photo").foregroundStyle(.secondary).accessibilityHidden(true)
-                                    }
-                                }
-                            }
-                            .foregroundStyle(.primary)
-                            .accessibilityValue(article.images.isEmpty ? "" : "Reference image available")
-                        }
-                    }
-                }
-            }
-            if visible.isEmpty {
-                Text(articles.isEmpty ? "No world entries are available through chapter \(limit + 1)." : "No matching entries.")
-                    .foregroundStyle(.secondary)
-            }
-            Text("World data · \(book.manifest.worldCoverage) of \(book.content.chapters.count) exported chapters")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-    }
-
-    private func articleView(_ article: Snapshot.VisibleArticle) -> some View {
-        List {
-            Section {
-                Button("Back to \(navigation.count > 1 ? "previous entry" : "World")", systemImage: "chevron.left") {
-                    _ = navigation.popLast()
-                }
-                Text(article.name).font(.title.bold()).accessibilityAddTraits(.isHeader)
-                Button("Suggest correction", systemImage: "text.bubble") {
-                    feedbackTarget = .init(kind: "article", targetId: article.id, title: article.name,
-                                           articleId: article.id, chapter: limit, original: article.name)
-                }
-                if !article.aliases.isEmpty { Text(article.aliases.joined(separator: ", ")).foregroundStyle(.secondary) }
-                Button(library.state(for: book).bookmarks.contains(article.id) ? "Remove bookmark" : "Bookmark",
-                       systemImage: "bookmark") {
-                    library.update(book) { state in
-                        if state.bookmarks.remove(article.id) == nil { state.bookmarks.insert(article.id) }
-                    }
-                }
-                ForEach(article.images) { image in
-                    ArtworkView(artwork: image, folder: book.folder).frame(height: 220)
-                    if image.targetId != nil {
-                        Button("Suggest image improvement", systemImage: "photo.badge.plus") {
-                            feedbackTarget = .image(image, articleId: article.id)
-                        }
-                    }
-                }
-            }
-            if !article.facts.isEmpty {
-                Section("World details") {
-                    ForEach(article.facts) { item in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(item.fact.subject).font(.headline)
-                            Text(item.fact.value)
-                            if let evidence = item.fact.evidence {
-                                Button("Read source · chapter \(item.chapter + 1)") { request(item.chapter, evidence: evidence) }
-                                    .font(.subheadline)
-                            }
-                            Button("Suggest a correction to this fact") {
-                                feedbackTarget = .init(kind: "fact", targetId: item.fact.key, title: item.fact.subject,
-                                                       articleId: article.id, chapter: limit, original: item.fact.value,
-                                                       excerpt: item.fact.evidence?.quote)
-                            }.font(.subheadline)
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                    Text("Generated from Storylight’s chapter analysis").font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            let related = articles.filter { candidate in
-                candidate.id != article.id && article.facts.contains { item in
-                    ([candidate.name] + candidate.aliases).contains { $0.caseInsensitiveCompare(item.fact.value) == .orderedSame }
-                }
-            }
-            if !related.isEmpty {
-                Section("Related entries") {
-                    ForEach(related) { item in Button(item.name) { navigation.append(item.id) } }
-                }
-            }
-            if !article.changes.isEmpty {
-                Section("Equipment history") {
-                    ForEach(Array(article.changes.enumerated()), id: \.offset) { _, item in
-                        Button {
-                            request(item.chapter, evidence: item.fact.evidence)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.fact.operation == "remove" ? "Removed · \(item.fact.subject)" : item.fact.subject)
-                                Text("Chapter \(item.chapter + 1) · \(item.fact.value)")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-            }
-            if !article.appearances.isEmpty {
-                Section("Appearances") {
-                    ForEach(article.appearances, id: \.self) { index in
-                        Button(book.content.chapters[index].title) { request(index) }
-                    }
-                }
-            }
-        }
-    }
-
-    private var chapterList: some View {
-        List {
-            if let index = book.content.chapters.firstIndex(where: { $0.id == library.state(for: book).chapterID }),
-               index <= limit {
-                Button("Continue chapter \(index + 1)", systemImage: "book") { request(index) }
-            }
-            ForEach(Array(book.content.chapters.enumerated()), id: \.element.id) { index, chapter in
-                Button {
-                    request(index)
-                } label: {
-                    HStack {
-                        Text(index <= limit ? chapter.title : "Chapter \(index + 1)")
-                        Spacer()
-                        if index > limit { Image(systemName: "lock").accessibilityLabel("Beyond spoiler limit") }
-                    }
-                }
-            }
-        }
-    }
-
-    private func request(_ index: Int, evidence: Snapshot.Evidence? = nil) {
-        if index == -1 { chapterJump = nil; return }
-        guard book.content.chapters.indices.contains(index) else { return }
-        let jump = Jump(chapter: index, evidence: evidence)
-        if index > limit { future = jump } else { show(jump) }
-    }
-
-    private func show(_ jump: Jump) {
-        chapterJump = jump
-        tab = "Chapters"
-    }
-
-    private func returnToWorld() {
-        chapterJump = nil
-        tab = "World"
-    }
-}
-
-struct FeedbackComposer: View {
-    @EnvironmentObject private var library: Library
-    @Environment(\.dismiss) private var dismiss
-    let book: InstalledBook
-    let target: FeedbackTarget
-    @State private var change = ""
-    @State private var error: String?
-    @State private var saved = false
-
-    private var note: String { change.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section(target.title) {
-                    TextField("Describe what should change", text: $change, axis: .vertical)
-                        .lineLimit(4...10)
-                    if let error { Text(error).foregroundStyle(.red) }
-                }
-            }
-            .navigationTitle(["scene", "reference"].contains(target.kind) ? "Suggest improvement" : "Suggest correction")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        do {
-                            try library.suggest(note, target: target, book: book)
-                            saved = true
-                        } catch { self.error = error.localizedDescription }
-                    }.disabled(note.isEmpty || note.utf8.count > 4000 || saved)
-                }
-            }
-            .alert("Saved on iPhone", isPresented: $saved) {
-                Button("Done") { dismiss() }
-            } message: {
-                Text("Open Feedback in the Library to share this with your Mac.")
-            }
-        }
-    }
-}
-
-struct FeedbackOutbox: View {
-    @EnvironmentObject private var library: Library
-    @Environment(\.dismiss) private var dismiss
-    @State private var file: URL?
-    @State private var error: String?
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if library.feedback.isEmpty {
-                    Text("Suggestions you save on this phone will appear here.")
-                } else {
-                    Section {
-                        if let file {
-                            ShareLink(item: file) { Label("Share feedback file", systemImage: "square.and.arrow.up") }
-                        }
-                        if let error { Text(error).foregroundStyle(.red) }
-                    } footer: {
-                        Text("AirDrop the file to your Mac, then import it under Storylight’s Project menu.")
-                    }
-                    ForEach(library.feedback.reversed()) { item in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.target.title).font(.headline)
-                            Text(item.bookTitle).font(.caption).foregroundStyle(.secondary)
-                            Text(item.change)
-                        }
-                    }
-                }
-            }
-            .navigationTitle("Feedback")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .onAppear {
-                guard !library.feedback.isEmpty else { return }
-                do { file = try library.feedbackExport() } catch { self.error = error.localizedDescription }
             }
         }
     }
