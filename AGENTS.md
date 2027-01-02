@@ -10,6 +10,7 @@ Read [README.md](README.md) for the project map and startup. For a feature, read
 | --- | --- |
 | KI hub, Creator, catalogue, and orchestration | This checkout. Start with `ki/server.py`, `ki/engine.py`, `ki/web/`, and `tests/`. iOS catalogue state and release handling live in `ki/creator_ios.py`, `ki/creator_catalog.py`, and `ki/project_versions.py`. |
 | Storylight iPhone app | This checkout, `ios/StorylightCompanion/`. Read its [development guide](ios/StorylightCompanion/README.md) and [companion specification](specs/016-storylight-companion/spec.md). |
+| Savour Mac service and iPhone app | This checkout owns [services/savour](services/savour/README.md), `ki/service_savour.py` and [ios/SavourCompanion](ios/SavourCompanion/README.md). Follow the [change](specs/changes/036-savour/spec.md) and run the service, Swift and MCP checks on synthetic data. |
 | Storylight Mac studio | The separate Git checkout is `~/Developer/KI/services/storylight/`. Read its `AGENTS.md` and run Git commands in that checkout. The app is a Python server with a browser UI. |
 | Creator projects and published tools | On this Mac, `~/Developer/KI/projects/` and `~/Developer/KI/tools/`. Open the owning project in Creator and check its version manifest. The Storylight project checkout there holds planning and version records. The Mac studio and iPhone client are in the source checkouts above. |
 | Host setup, inference and OpenCode | The `~/Documents/ChatGPT/Macbook Setup/` repository owns machine setup. KI owns integration and operator controls. |

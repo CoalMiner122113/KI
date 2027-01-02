@@ -15,6 +15,7 @@ KI is a personal AI hub hosted on this Mac. It uses local model inference and Op
 | [Wishlist Companion](specs/018-wishlist-companion/spec.md) | Native iPhone and Mac build candidate. Signed device and iCloud checks are tracked in [local QA](specs/018-wishlist-companion/evidence/local-qa.md). |
 | [About & Manual](specs/017-about-manual/spec.md) | Implemented in the KI sidebar |
 | [KI Learning](specs/023-learning-workspace/spec.md) | Standalone Mac service and iPhone companion installed. See [acceptance evidence](specs/023-learning-workspace/evidence/local-qa.md). |
+| [Savour](specs/changes/036-savour/spec.md) | [Mac recipe library and MCP setup](services/savour/README.md) with a [read-only iPhone companion](ios/SavourCompanion/README.md). Source verified on disposable data. |
 | [Creator Companion](specs/024-creator-companion/spec.md) | iPhone source and KI device API. See the [connection guide](ios/CreatorCompanion/README.md). |
 
 ## Renew iPhone companion apps

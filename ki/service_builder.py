@@ -14,7 +14,8 @@ from .chat import PORT as OPENCODE_PORT
 from . import host, specs, workflow as workflow_engine
 
 ID = re.compile(r"[a-z][a-z0-9-]{1,62}")
-RESERVED = {"llama-cpp", "tool-builder", "service-builder", "storylight", "comfyui", "opencode", "llama", "creator", "ki"}
+RESERVED = {"llama-cpp", "tool-builder", "service-builder", "storylight", "comfyui", "opencode", "llama",
+            "creator", "ki", "savour"}
 
 
 def manifest():
@@ -51,7 +52,7 @@ def inventory(hub):
     # The builder's preflight is intentionally independent of other service
     # health probes. Listening sockets are the source of port conflict truth.
     services = [dict(id="llama-cpp", port=18080), dict(id="storylight", port=4567), dict(id="comfyui", port=8188),
-                dict(id="opencode", port=OPENCODE_PORT)]
+                dict(id="opencode", port=OPENCODE_PORT), dict(id="savour", port=18770)]
     services.extend(
         {"id": row["id"], "port": json.loads(row["body"])["port"]}
         for row in _latest_defs(hub)

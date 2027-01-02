@@ -90,6 +90,7 @@ function overviewPage() {
         link('schedules','All schedules →')) + '</div>' + sec('Services', serviceRows(services)) + endpoint();
 }
 function ownerLabel(service) {
+    if (service.state === 'unregistered') return 'Setup required';
     if (!service.adapter) return 'Runs with KI';
     if (service.state === 'external' || service.ownership === 'reused') return 'External';
     if (service.owned) return 'Managed by KI';

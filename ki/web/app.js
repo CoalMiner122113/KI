@@ -113,7 +113,8 @@ function runRows(rows) {
 
 const serviceLabels = {
     running: 'Running', ready: 'Running', external: 'Running', stopped: 'Stopped', starting: 'Starting',
-    unhealthy: 'Unhealthy', failed: 'Failed', conflict: 'Port conflict', unavailable: 'Unavailable'
+    unhealthy: 'Unhealthy', failed: 'Failed', conflict: 'Port conflict', unavailable: 'Unavailable',
+    unregistered: 'Not registered'
 };
 const serviceOperations = new Map();
 
@@ -143,6 +144,8 @@ function serviceStatusItems() {
         {state:'unavailable', ...opencode, id:'opencode', name:'OpenCode', detail:'Agent sessions',
             adapter:'opencode', owned:opencode?.state === 'ready'},
         {state:'ready', ...creator, id:'creator', name:'Creator', detail:'Project specs and delivery'},
+        {state:'unregistered', ...state.savour, id:'savour', name:'Savour', adapter:'savour',
+            detail:'Recipes and cookbooks'},
         {state:'ready', ...state.learning, id:'learning', name:'KI Learning', detail:'Courses and study',
             adapter:state.learning ? 'learning' : null}
     ];
@@ -191,7 +194,7 @@ function serviceRows(services, selected) {
             (selected.id === service.id ? ' aria-current="true"' : '') + '>Inspect</a>' : '';
         const detail = service.detail ? [esc(service.detail)] : [];
         if (service.id === 'learning' && service.adapter) detail.push(link('services/learning','Manage'));
-        const hasAddress = !['creator', 'opencode'].includes(service.id) &&
+        const hasAddress = !['creator', 'opencode', 'savour'].includes(service.id) &&
             Number.isInteger(service.port) && service.port > 0 && service.port <= 65535;
         if (hasAddress) {
             const address = '127.0.0.1:' + service.port;
@@ -212,7 +215,8 @@ async function handleServiceRow(id, action) {
     const service = serviceStatusItems().find(item => item.id === id);
     if (!service || serviceAction(service) !== action || serviceOperations.has(id)) return;
     if (action === 'stop' && !confirm('Stop ' + service.name + '?')) return;
-    const routes = {llama:'service/', storylight:'storylight/', comfyui:'comfyui/', opencode:'chat/', learning:'learning-lifecycle/'};
+    const routes = {llama:'service/', storylight:'storylight/', comfyui:'comfyui/', opencode:'chat/',
+        learning:'learning-lifecycle/', savour:'savour-lifecycle/'};
     serviceOperations.set(id, action);
     document.querySelector('[data-service="' + CSS.escape(id) + '"] .service-control').innerHTML = serviceControl(service);
     try {
@@ -223,8 +227,28 @@ async function handleServiceRow(id, action) {
     } finally {
         serviceOperations.delete(id);
         const [page, selection] = path();
-        if (!selection && (!page || page === 'overview' || page === 'services')) await render();
+        if ((!selection && (!page || page === 'overview')) || (page === 'services' && (!selection || selection === id))) await render();
     }
+}
+
+function savourPage() {
+    const service = serviceStatusItems().find(item => item.id === 'savour');
+    if (!service.version) {
+        return sec('Set up Savour', serviceReason(service) +
+            '<p>Keep your recipes on this Mac and share read-only access with your iPhone and MCP clients.</p>' +
+            '<p>Follow <code>services/savour/README.md</code> to register a reviewed, committed build. Start in the KI checkout.</p>' +
+            '<pre>cd services/savour\nnpm ci\nnpm run build\npython3 install.py</pre>' +
+            '<p>Restart KI with its installer, then return here and select Start.</p>');
+    }
+    const controls = [];
+    if (service.owned && service.state === 'ready') controls.push(btn('Open Savour', 'savourOpen', true));
+    if (service.owned && ['ready','unhealthy'].includes(service.state)) controls.push(btn('Restart Savour', 'savourRestart'));
+    if (service.loaded && ['failed','starting'].includes(service.state)) controls.push(btn('Stop Savour', 'savourStop'));
+    return sec('Service status', serviceRows([service]) +
+        row('Version', 'v' + esc(service.version)) +
+        row('Address', '<code>127.0.0.1:' + esc(service.port) + '</code>') +
+        row('Listener', esc(service.owner || '—') + ' ' + esc(service.pid || '')) +
+        (controls.length ? actions(...controls) : ''));
 }
 
 const chatQuery = (project, session = '') => '?' + new URLSearchParams({project, session});
@@ -1084,6 +1108,9 @@ async function render() {
         body = overviewPage();
     } else if (page === 'services' && !id) {
         body = serviceDirectory();
+    } else if (page === 'services' && id === 'savour') {
+        title = 'Savour';
+        body = savourPage();
     } else if (page === 'services' && id === 'learning' && state.learning) {
         const service = serviceStatusItems().find(item => item.id === 'learning');
         title = service.name;
@@ -1346,6 +1373,16 @@ async function handle(a) {
     if(a==='storylightStop'){if(!confirm('Stop the KI-managed Storylight service?'))return;await api('storylight/stop',{})}
     if(a==='storylightRestart'){if(!confirm('Restart Storylight?'))return;await api('storylight/restart',{})}
     if(a==='learningRestart') await api('learning-lifecycle/restart', {});
+    if (a === 'savourOpen') {
+        const handoff = await api('savour/open', {});
+        location.assign(handoff.url);
+        return;
+    }
+    if (a === 'savourRestart' || a === 'savourStop') {
+        const action = a === 'savourStop' ? 'stop' : 'restart';
+        if (!confirm(action === 'stop' ? 'Stop Savour?' : 'Restart Savour?')) return;
+        await api('savour-lifecycle/' + action, {});
+    }
     if(a==='managedStart'||a==='managedStop'||a==='managedRestart'){
         if(a!=='managedStart'&&!confirm((a==='managedStop'?'Stop':'Restart')+' '+id+'?'))return;
         await api('services/lifecycle',{id,action:a==='managedStart'?'start':a==='managedStop'?'stop':'restart'});
@@ -1571,5 +1608,6 @@ kiAuth.prepare().then(render).catch(failure);
 setInterval(() => {
     const [p, id] = path();
     if (!p || p === 'models' || p === 'evaluations' || p === 'inference' || p === 'specs' || p === 'about' || !kiAuth.authenticated || document.hidden || document.activeElement?.matches('input,select,textarea,button,#app a') || $('app').querySelector('details[open]')) return;
-    if (p === 'runs' || (!id && !['builder', 'serviceBuilder'].includes(p))) render().catch(failure)
+    if (p === 'runs' || (p === 'services' && id === 'savour' && state?.savour?.state === 'starting') ||
+        (!id && !['builder', 'serviceBuilder'].includes(p))) render().catch(failure)
 }, 3500);

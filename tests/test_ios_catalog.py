@@ -4,11 +4,12 @@ import threading
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from ki import creator, creator_catalog as catalog, creator_ios as ios, creator_repo as repo
-from ki import project_versions
+from ki import ownership, project_versions, service_builder
 from ki.engine import Hub
 from ki.server import Handler
 
@@ -51,7 +52,7 @@ class IOSCatalogTests(unittest.TestCase):
             rows = catalog.catalog(self.hub)
             self.assertIn(("tool", "sum-values"), {(row["kind"], row["id"]) for row in rows})
             entries = {row["id"]: row for row in rows if row["kind"] == ios.KIND}
-            self.assertEqual(set(entries), {ios.STORYLIGHT, ios.LEARNING})
+            self.assertEqual(set(entries), {ios.STORYLIGHT, ios.LEARNING, ios.SAVOUR})
             app = entries[ios.STORYLIGHT]
             self.assertEqual(app["project"], self.project)
             self.assertEqual(app["stage"], "Draft spec")
@@ -60,6 +61,50 @@ class IOSCatalogTests(unittest.TestCase):
             self.assertEqual(learning["stage"], "Draft spec")
             self.assertEqual(learning["draft"]["bundle_id"], "local.ki.learning-companion")
             self.assertTrue((Path(learning["repo"]) / learning["draft"]["xcode_project"]).is_dir())
+
+    def test_savour_draft_precedes_registration_and_keeps_dependency_unresolved(self):
+        selection = (ios.KIND, ios.SAVOUR, 0)
+        (initial,) = catalog.catalog(self.hub, selection)
+        self.assertIsNone(initial["project"])
+        self.assertEqual(initial["stage"], "Draft spec")
+        self.assertFalse(initial["versions"])
+        self.assertEqual(catalog.catalog(self.hub, ("service", "savour", 0)), [])
+        self.assertIsNone(catalog.active_service_version(self.hub, "savour"))
+        project = creator.act(self.hub, "create", {"title": "Savour"})["id"]
+        (app,) = catalog.catalog(self.hub, selection)
+        self.assertEqual(app["project"], project)
+        draft = app["draft"]
+        self.assertEqual(draft["bundle_id"], "local.ki.savour-companion")
+        self.assertEqual(draft["dependencies"], [{"kind": "service", "id": "savour", "version": None}])
+        owner = ownership.resolve(self.hub, "ios-app/" + ios.SAVOUR)
+        self.assertEqual(draft["xcode_project"], owner["xcode_project"])
+        self.assertEqual(draft["scheme"], owner["scheme"])
+        checkout = Path(app["repo"])
+        self.assertTrue((checkout / draft["xcode_project"]).is_dir())
+        self.assertEqual(draft["spec"], (checkout / ios.SAVOUR_CHANGE / "spec.md").read_text())
+        with self.assertRaisesRegex(ValueError, "Savour service dependency"):
+            ios.act(self.hub, "save", dict(target=ios.SAVOUR, revision=app["revision"],
+                                           draft={**draft, "dependencies": []}), checkout)
+        self.hub.savour_service = Mock(release=dict(version=1, source=str(checkout), port=18770,
+                                                    commit=self.commit, commits=[self.commit]))
+        with patch("ki.creator_catalog.repo.git", return_value=b"# Saved release") as read:
+            (entry,) = catalog.catalog(self.hub, ("service", "savour", 0))
+            read.assert_called_with(checkout, "show", f"{self.commit}:{ios.SAVOUR_CHANGE}/spec.md", required=False)
+        self.assertEqual(entry["repo"], str(checkout))
+        self.assertEqual(entry["active"], 1)
+        self.assertTrue(entry["installer"])
+        self.assertEqual(entry["spec"]["document_markdown"], "# Saved release")
+        self.assertEqual(catalog.release(self.hub, "service", "savour", 1)["runtime"]["commit"], self.commit)
+        self.assertEqual(catalog.catalog(self.hub, selection), [app])
+        with self.assertRaisesRegex(ValueError, "services/savour"):
+            catalog.deploy(self.hub, "savour", 1, {})
+
+    def test_savour_reserves_service_name_and_port_before_registration(self):
+        with patch("ki.service_builder.output", return_value=""):
+            inventory = service_builder.inventory(self.hub)
+        for definition in (dict(id="savour", port=19080), dict(id="other", port=18770)):
+            with self.assertRaisesRegex(ValueError, "reserved"):
+                service_builder.validate_candidate_id(definition, inventory)
 
     def test_review_publish_refine_and_resolve_old_release(self):
         draft = self.act("save", draft=self.draft)

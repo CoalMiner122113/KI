@@ -31,10 +31,22 @@ from .service import backend, describe, executable, development_apps, http, infe
 from .service_storylight import Service as StorylightService
 from .service_comfyui import Service as ComfyUIService
 from .service_learning import Service as LearningService
+from .service_savour import Service as SavourService
 
 WEB = Path(__file__).parent / "web"
 SESSION_AGE = 12 * 60 * 60
 SESSION_COOKIE = "ki_operator_session"
+
+
+def configure_savour(hub):
+    registration = hub.home / "savour-service.json"
+    hub.savour_service = None
+    hub.savour_issue = None
+    try:
+        if registration.is_file():
+            hub.savour_service = SavourService(registration)
+    except (OSError, KeyError, TypeError, ValueError):
+        hub.savour_issue = {"state": "unavailable", "reason": "Check the Savour registration and restart KI."}
 
 
 class Queue:
@@ -256,6 +268,7 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get("Host", "")
         path = urlsplit(self.path).path
         standalone = getattr(h, "learning_service", None)
+        savour = getattr(h, "savour_service", None)
         device_prefix = "/learning-device/v1/"
         if path.startswith(device_prefix):
             if standalone:
@@ -382,6 +395,7 @@ class Handler(BaseHTTPRequestHandler):
                 storylight=h.storylight.status(),
                 comfyui=h.comfyui.status(),
                 learning=standalone.status() if standalone else None,
+                savour=savour.status() if savour else getattr(h, "savour_issue", None),
                 managed_services=service_builder.managed_services(h),
                 applications=development_apps(),
                 opencode=self.server.opencode.status() if hasattr(self.server, "opencode") else {"state": "unavailable"},
@@ -643,6 +657,10 @@ class Handler(BaseHTTPRequestHandler):
             result = h.comfyui.action(action.split("/")[1])
         elif action.startswith("learning-lifecycle/") and standalone:
             result = standalone.action(action.split("/")[1])
+        elif action == "savour/open" and savour:
+            result = savour.handoff()
+        elif action.startswith("savour-lifecycle/") and savour:
+            result = savour.action(action.removeprefix("savour-lifecycle/"))
         elif action == "services/lifecycle":
             result = service_builder.service_action(h, data["id"], data["action"])
         elif action == "tools/from-builder":
@@ -962,6 +980,7 @@ def main():
     h.comfyui = ComfyUIService(h)
     registration = h.home / "learning-service.json"
     h.learning_service = LearningService(registration) if registration.is_file() else None
+    configure_savour(h)
 
     def context_request(path, body):
         with http.open(Request(backend + path, data=json.dumps(body).encode(),

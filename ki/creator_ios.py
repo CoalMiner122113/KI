@@ -12,6 +12,8 @@ KIND = "ios-app"
 CHECKS = ("simulator", "device_build", "signing", "install", "launch", "upgrade")
 STORYLIGHT = "storylight-companion"
 LEARNING = "learning-companion"
+SAVOUR = "savour-companion"
+SAVOUR_CHANGE = "specs/changes/036-savour"
 
 
 def _document(folder):
@@ -82,32 +84,41 @@ def _entry(hub, target, state, selected):
 def entries(hub, selection, checkout):
     seed(hub, checkout)
     seed_learning(hub, checkout)
+    seed_savour(hub, checkout)
     rows = hub.rows("SELECT id,body FROM creator_ios_apps ORDER BY id")
     return [_entry(hub, row["id"], json.loads(row["body"]), selection[2] if selection else None)
             for row in rows if not selection or (KIND, row["id"]) == selection[:2]]
 
 
 def seed_learning(hub, checkout):
-    folder = checkout / "specs/023-learning-workspace"
+    _seed_companion(hub, checkout, LEARNING, "specs/023-learning-workspace", "KI Learning", "LearningCompanion", "ki")
+
+
+def seed_savour(hub, checkout):
+    _seed_companion(hub, checkout, SAVOUR, SAVOUR_CHANGE, "Savour", "SavourCompanion", "savour")
+
+
+def _seed_companion(hub, checkout, target, spec_path, title, scheme, service):
+    folder = checkout / spec_path
     if not folder.is_dir():
         return
-    owners = [row["id"] for row in creator.projects(hub) if row["title"].casefold() == "ki learning"]
+    owners = [row["id"] for row in creator.projects(hub) if row["title"].casefold() == title.casefold()]
     draft = {
-        "name": "KI Learning Companion", "project": owners[0] if len(owners) == 1 else None,
-        "repo": str(checkout), "xcode_project": "ios/LearningCompanion/LearningCompanion.xcodeproj",
-        "scheme": "LearningCompanion", "bundle_id": "local.ki.learning-companion",
+        "name": f"{title} Companion", "project": owners[0] if len(owners) == 1 else None,
+        "repo": str(checkout), "xcode_project": f"ios/{scheme}/{scheme}.xcodeproj",
+        "scheme": scheme, "bundle_id": f"local.ki.{target}",
         "minimum_ios": "17.0", "formats": [1],
-        "dependencies": [{"kind": "service", "id": "ki", "version": None}], **_document(folder),
+        "dependencies": [{"kind": "service", "id": service, "version": None}], **_document(folder),
     }
     with hub.lock, hub.db:
-        existing = hub.rows("SELECT body FROM creator_ios_apps WHERE id=?", (LEARNING,))
+        existing = hub.rows("SELECT body FROM creator_ios_apps WHERE id=?", (target,))
         if not existing:
-            hub.db.execute("INSERT INTO creator_ios_apps VALUES(?,?)", (LEARNING, json.dumps({"draft": draft})))
+            hub.db.execute("INSERT INTO creator_ios_apps VALUES(?,?)", (target, json.dumps({"draft": draft})))
         elif draft["project"]:
             state = json.loads(existing[0]["body"])
             if state["draft"]["project"] is None and not state.get("approval"):
                 state["draft"]["project"] = draft["project"]
-                _save(hub, LEARNING, state)
+                _save(hub, target, state)
 
 
 def _pattern(value, field, pattern):
@@ -141,6 +152,8 @@ def _draft(hub, target, supplied, previous):
         raise ValueError("List each dependency once")
     if target == STORYLIGHT and not any((p["kind"], p["id"]) == ("service", "storylight") for p in pins):
         raise ValueError("Storylight Companion needs a Storylight exporter dependency")
+    if target == SAVOUR and not any((p["kind"], p["id"]) == ("service", "savour") for p in pins):
+        raise ValueError("Savour Companion needs a Savour service dependency")
     formats = supplied.get("formats", [])
     if not isinstance(formats, list) or any(type(value) is not int or value < 1 for value in formats):
         raise ValueError("Enter supported format versions as positive integers")
@@ -176,6 +189,8 @@ def act(hub, command, data, checkout):
 
     seed(hub, checkout)
     target = ident(data["target"])
+    if target == SAVOUR:
+        seed_savour(hub, checkout)
     with hub.lock, hub.db:
         rows = hub.rows("SELECT body FROM creator_ios_apps WHERE id=?", (target,))
         state = json.loads(rows[0]["body"]) if rows else None

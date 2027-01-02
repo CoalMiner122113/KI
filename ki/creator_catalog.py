@@ -24,6 +24,12 @@ KI_CHECKOUT = Path(__file__).resolve().parents[1]
 LEARNING_V1_SPEC = Path(__file__).resolve().parents[1] / "specs/023-learning-workspace/spec.md"
 
 
+def _registered_release(definition, spec):
+    body = {"port": definition["port"], "runtime": {"commit": definition["commit"]},
+            "creator_release": {"commit": definition["commit"]}, "spec": spec}
+    return [{"version": definition["version"], "body": json.dumps(body)}]
+
+
 def rows_for(hub, kind, target):
     if kind == creator_ios.KIND:
         return creator_ios.rows_for(hub, target)
@@ -31,15 +37,26 @@ def rows_for(hub, kind, target):
         return hub.rows("SELECT v AS version,body FROM versions WHERE tool=? ORDER BY v DESC", (target,))
     if kind != "service":
         raise ValueError("Choose tool or service")
+    if target == "savour":
+        if not getattr(hub, "savour_service", None):
+            return []
+        definition = hub.savour_service.release
+        rows = []
+        for version, commit in enumerate(definition["commits"], 1):
+            spec = specs.normalize(None, "Savour", "Personal recipe library with read-only iPhone and MCP access.")
+            # Keep historical requirements tied to each registered commit as the draft evolves.
+            document = repo.git(platform_checkout(hub), "show", f"{commit}:{creator_ios.SAVOUR_CHANGE}/spec.md",
+                                required=False)
+            if document:
+                spec["document_markdown"] = document.decode()
+            rows.extend(_registered_release(dict(port=definition["port"], version=version, commit=commit), spec))
+        return rows[::-1]
     if target == "ki-learning" and getattr(hub, "learning_service", None):
         definition = hub.learning_service.release
-        version = definition["version"]
         spec = specs.normalize(None, "KI Learning", "Independent local learning workspace.")
-        if version == 1:
+        if definition["version"] == 1:
             spec["document_markdown"] = LEARNING_V1_SPEC.read_text()
-        body = {"port": definition["port"], "runtime": {"commit": definition["commit"]},
-                "creator_release": {"commit": definition["commit"]}, "spec": spec}
-        return [{"version": version, "body": json.dumps(body)}]
+        return _registered_release(definition, spec)
     if target not in BUILTINS:
         return hub.rows("SELECT version,body FROM service_defs WHERE id=? ORDER BY version DESC", (target,))
     rows = hub.rows("SELECT version,body FROM creator_releases WHERE id=? ORDER BY version DESC", (target,))
@@ -126,7 +143,7 @@ def catalog(hub, selected=None):
         return creator_ios.entries(hub, selected, platform_checkout(hub))
     tools = hub.rows("SELECT id,active FROM tools WHERE active IS NOT NULL AND id NOT IN ('tool-builder','service-builder') ORDER BY id")
     generated = [row for row in hub.rows("SELECT DISTINCT id FROM service_defs ORDER BY id")
-                 if row["id"] not in BUILTINS]
+                 if row["id"] not in BUILTINS and row["id"] != "savour"]
     projects = [(row["id"], row["title"], json.loads(row["body"]))
                 for row in hub.rows("SELECT id,title,body FROM creator_projects ORDER BY title")]
     consumers = {}
@@ -157,6 +174,8 @@ def catalog(hub, selected=None):
     registered = [*BUILTINS]
     if getattr(hub, "learning_service", None):
         registered.append("ki-learning")
+    if getattr(hub, "savour_service", None):
+        registered.append("savour")
     for kind, entries in (("tool", tools), ("service", generated + [{"id": k} for k in registered])):
         for entry in entries:
             target = entry["id"]
@@ -171,7 +190,7 @@ def catalog(hub, selected=None):
                            "versions": [row["version"] for row in releases],
                            "spec": published_spec(body, target), "repo": str(path), "repo_exists": path.is_dir(),
                            "consumers": consumers.get((kind, target), []),
-                           "installer": kind == "service" and target in ("ki", "creator", "comfyui", "ki-learning")})
+                           "installer": kind == "service" and target in ("ki", "creator", "comfyui", "ki-learning", "savour")})
     if selected is None:
         result.extend(creator_ios.entries(hub, None, platform_checkout(hub)))
     return result
@@ -187,6 +206,8 @@ def storylight_snapshot_formats(hub, release_body, formats):
 
 
 def active_service_version(hub, target):
+    if target == "savour":
+        return hub.savour_service.release["version"] if getattr(hub, "savour_service", None) else None
     if target == "ki-learning" and getattr(hub, "learning_service", None):
         return hub.learning_service.release["version"]
     rows = hub.rows("SELECT version FROM service_activation WHERE id=?", (target,))
@@ -219,6 +240,8 @@ def refine(hub, project, data, persist):
     kind, target, version = data["kind"], ident(data["target"]), data["version"]
     if kind == creator_ios.KIND:
         raise ValueError("Refine an iOS app from its iOS catalogue entry")
+    if kind == "service" and target == "savour":
+        raise ValueError("Use KI Specs to refine the Savour service in the KI source checkout.")
     if type(version) is not int:
         raise ValueError("Select a published base version")
     body = release(hub, kind, target, version)
@@ -427,6 +450,8 @@ def service_state(hub, target):
         return hub.storylight.status(True)
     if target == "comfyui":
         return hub.comfyui.status()
+    if target == "savour" and getattr(hub, "savour_service", None):
+        return hub.savour_service.status()
     if target in ("ki", "creator"):
         return {"state": "ready", "owned": True}
     status = service_builder.managed_service(hub, target)
@@ -508,6 +533,8 @@ def deploy(hub, target, version, data):
         raise ValueError("Install or update the ComfyUI runtime from the Image Generation project.")
     if target == "ki-learning":
         raise ValueError("Install or update the independent runtime from the KI Learning project.")
+    if target == "savour":
+        raise ValueError("Install or update Savour from services/savour in the KI source checkout.")
     if target == "storylight" and data.get("confirm_storylight") is not True:
         raise ValueError("Explicitly confirm the live Storylight deployment")
     desired_body = release(hub, "service", target, version)
