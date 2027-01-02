@@ -16,7 +16,7 @@ KI is a personal AI hub hosted on this Mac. It uses local model inference and Op
 | [About & Manual](specs/017-about-manual/spec.md) | Implemented in the KI sidebar |
 | [KI Learning](specs/023-learning-workspace/spec.md) | Standalone Mac service and iPhone companion installed. See [acceptance evidence](specs/023-learning-workspace/evidence/local-qa.md). |
 | [Savour](specs/changes/036-savour/spec.md) | [Mac recipe library and MCP setup](services/savour/README.md) with a [read-only iPhone companion](ios/SavourCompanion/README.md). Source verified on disposable data. |
-| [Inventory](specs/changes/037-inventory/spec.md) | [Mac setup and sharing](specs/changes/037-inventory/operator.md) and [Inventory Companion](ios/InventoryCompanion/README.md). Source and isolated checks only. |
+| [Inventory](specs/changes/037-inventory/spec.md) | [Mac setup and sharing](specs/changes/037-inventory/operator.md) and [Inventory Companion](ios/InventoryCompanion/README.md). [Mac deployment and owner iPhone sync verified](specs/changes/037-inventory/evidence/2027-01-02-delivery.md). |
 | [Creator Companion](specs/024-creator-companion/spec.md) | iPhone source and KI device API. See the [connection guide](ios/CreatorCompanion/README.md). |
 
 ## Renew iPhone companion apps
