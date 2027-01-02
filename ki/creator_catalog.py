@@ -18,8 +18,10 @@ BUILTINS = {
     "llama-cpp": ("llama.cpp", "Local model inference endpoint.", 18080),
     "opencode": ("OpenCode", "Local coding agent and session server.", 18766),
     "creator": ("Creator", "Spec review, task planning and delivery.", None),
+    "inventory": ("Inventory", "Track belongings and share selected inventories with one partner.", None),
     "ki": ("KI", "Local service and tool host.", None),
 }
+KI_HOSTED = ("ki", "creator", "inventory")
 KI_CHECKOUT = Path(__file__).resolve().parents[1]
 LEARNING_V1_SPEC = Path(__file__).resolve().parents[1] / "specs/023-learning-workspace/spec.md"
 
@@ -190,7 +192,7 @@ def catalog(hub, selected=None):
                            "versions": [row["version"] for row in releases],
                            "spec": published_spec(body, target), "repo": str(path), "repo_exists": path.is_dir(),
                            "consumers": consumers.get((kind, target), []),
-                           "installer": kind == "service" and target in ("ki", "creator", "comfyui", "ki-learning", "savour")})
+                           "installer": kind == "service" and target in (*KI_HOSTED, "comfyui", "ki-learning", "savour")})
     if selected is None:
         result.extend(creator_ios.entries(hub, None, platform_checkout(hub)))
     return result
@@ -258,7 +260,7 @@ def refine(hub, project, data, persist):
         if in_progress and in_progress.get("refinement") and not in_progress.get("delivery"):
             raise repo.Conflict("This artifact already has an unpublished refinement in another project")
     path = checkout_path(hub, kind, target)
-    designated = kind == "service" and target in ("storylight", "creator", "ki")
+    designated = kind == "service" and target in ("storylight", *KI_HOSTED)
     owner = f"artifact/{kind}/{target}"
     marker = path / ".git/ki-creator-owner"
     external = designated or ((path / ".git").exists() and not marker.exists())
@@ -393,7 +395,7 @@ def validate_runtime(hub, target, config, path):
         if set(config) != {"log_level"} or config["log_level"] not in ("DEBUG", "INFO", "WARN", "ERROR"):
             raise ValueError("Choose a supported OpenCode log level")
     elif config:
-        raise ValueError("KI and Creator runtime changes use the existing installer")
+        raise ValueError("Built-in KI services use the existing installer")
     return config
 
 
@@ -452,7 +454,7 @@ def service_state(hub, target):
         return hub.comfyui.status()
     if target == "savour" and getattr(hub, "savour_service", None):
         return hub.savour_service.status()
-    if target in ("ki", "creator"):
+    if target in KI_HOSTED:
         return {"state": "ready", "owned": True}
     status = service_builder.managed_service(hub, target)
     if not status:
@@ -527,8 +529,8 @@ def deploy(hub, target, version, data):
     target = ident(target)
     if type(version) is not int:
         raise ValueError("Select a published service revision")
-    if target in ("ki", "creator"):
-        raise ValueError("Deploy KI and Creator runtime changes using ki_ctl.py install")
+    if target in KI_HOSTED:
+        raise ValueError("Deploy built-in KI services using ki_ctl.py install")
     if target == "comfyui":
         raise ValueError("Install or update the ComfyUI runtime from the Image Generation project.")
     if target == "ki-learning":

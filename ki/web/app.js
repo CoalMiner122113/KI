@@ -144,6 +144,7 @@ function serviceStatusItems() {
         {state:'unavailable', ...opencode, id:'opencode', name:'OpenCode', detail:'Agent sessions',
             adapter:'opencode', owned:opencode?.state === 'ready'},
         {state:'ready', ...creator, id:'creator', name:'Creator', detail:'Project specs and delivery'},
+        {state:'ready', ...state.inventory, id:'inventory', name:'Inventory', detail:'Pantry, wardrobe and other belongings'},
         {state:'unregistered', ...state.savour, id:'savour', name:'Savour', adapter:'savour',
             detail:'Recipes and cookbooks'},
         {state:'ready', ...state.learning, id:'learning', name:'KI Learning', detail:'Courses and study',
@@ -185,6 +186,7 @@ function serviceRows(services, selected) {
     return '<ul class="service-list">' + services.map(service => {
         const title = service.id === 'creator'
             ? '<a href="/creator/" target="_blank" rel="noopener">Creator</a>'
+            : service.id === 'inventory' ? '<a href="/inventory/">Inventory</a>'
             : service.id === 'learning' ? '<a href="/learning/">KI Learning</a>'
             : link('services/' + service.id, service.name);
         const options = routeOptions();
@@ -1012,6 +1014,7 @@ async function render() {
         return
     }
     if (page === 'creator') { location.replace('/creator/#/projects'); return; }
+    if (page === 'services' && id === 'inventory') { location.replace('/inventory/'); return; }
     if (page === 'services' && id === 'creator') {
         const target = version ? '#/' + encodeURIComponent(version) + '/review/' +
             encodeURIComponent(selected || 'brief') : '';

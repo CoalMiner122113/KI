@@ -14,6 +14,8 @@ STORYLIGHT = "storylight-companion"
 LEARNING = "learning-companion"
 SAVOUR = "savour-companion"
 SAVOUR_CHANGE = "specs/changes/036-savour"
+INVENTORY = "inventory-companion"
+INVENTORY_CHANGE = "specs/changes/037-inventory"
 
 
 def _document(folder):
@@ -85,6 +87,7 @@ def entries(hub, selection, checkout):
     seed(hub, checkout)
     seed_learning(hub, checkout)
     seed_savour(hub, checkout)
+    seed_inventory(hub, checkout)
     rows = hub.rows("SELECT id,body FROM creator_ios_apps ORDER BY id")
     return [_entry(hub, row["id"], json.loads(row["body"]), selection[2] if selection else None)
             for row in rows if not selection or (KIND, row["id"]) == selection[:2]]
@@ -96,6 +99,10 @@ def seed_learning(hub, checkout):
 
 def seed_savour(hub, checkout):
     _seed_companion(hub, checkout, SAVOUR, SAVOUR_CHANGE, "Savour", "SavourCompanion", "savour")
+
+
+def seed_inventory(hub, checkout):
+    _seed_companion(hub, checkout, INVENTORY, INVENTORY_CHANGE, "Inventory", "InventoryCompanion", "inventory")
 
 
 def _seed_companion(hub, checkout, target, spec_path, title, scheme, service):
@@ -154,6 +161,8 @@ def _draft(hub, target, supplied, previous):
         raise ValueError("Storylight Companion needs a Storylight exporter dependency")
     if target == SAVOUR and not any((p["kind"], p["id"]) == ("service", "savour") for p in pins):
         raise ValueError("Savour Companion needs a Savour service dependency")
+    if target == INVENTORY and not any((p["kind"], p["id"]) == ("service", "inventory") for p in pins):
+        raise ValueError("Inventory Companion needs an Inventory service dependency")
     formats = supplied.get("formats", [])
     if not isinstance(formats, list) or any(type(value) is not int or value < 1 for value in formats):
         raise ValueError("Enter supported format versions as positive integers")
@@ -191,6 +200,8 @@ def act(hub, command, data, checkout):
     target = ident(data["target"])
     if target == SAVOUR:
         seed_savour(hub, checkout)
+    elif target == INVENTORY:
+        seed_inventory(hub, checkout)
     with hub.lock, hub.db:
         rows = hub.rows("SELECT body FROM creator_ios_apps WHERE id=?", (target,))
         state = json.loads(rows[0]["body"]) if rows else None

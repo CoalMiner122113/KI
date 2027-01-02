@@ -1,0 +1,14 @@
+{
+  "fill": { "solid": "srgb:0.025,0.365,0.345,1.000" },
+  "groups": [{
+    "layers": [{
+      "image-name": "Crate.svg",
+      "name": "Crate",
+      "position": { "scale": 16, "translation-in-points": [0, 0] }
+    }],
+    "shadow": { "kind": "neutral", "opacity": 0.16 },
+    "specular": false,
+    "translucency": { "enabled": false, "value": 0.5 }
+  }],
+  "supported-platforms": { "squares": ["iOS"] }
+}

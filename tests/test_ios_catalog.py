@@ -52,7 +52,7 @@ class IOSCatalogTests(unittest.TestCase):
             rows = catalog.catalog(self.hub)
             self.assertIn(("tool", "sum-values"), {(row["kind"], row["id"]) for row in rows})
             entries = {row["id"]: row for row in rows if row["kind"] == ios.KIND}
-            self.assertEqual(set(entries), {ios.STORYLIGHT, ios.LEARNING, ios.SAVOUR})
+            self.assertEqual(set(entries), {ios.STORYLIGHT, ios.LEARNING, ios.SAVOUR, ios.INVENTORY})
             app = entries[ios.STORYLIGHT]
             self.assertEqual(app["project"], self.project)
             self.assertEqual(app["stage"], "Draft spec")
@@ -61,6 +61,49 @@ class IOSCatalogTests(unittest.TestCase):
             self.assertEqual(learning["stage"], "Draft spec")
             self.assertEqual(learning["draft"]["bundle_id"], "local.ki.learning-companion")
             self.assertTrue((Path(learning["repo"]) / learning["draft"]["xcode_project"]).is_dir())
+
+    def test_inventory_runs_with_ki_and_reserves_its_name(self):
+        (entry,) = catalog.catalog(self.hub, ("service", "inventory", 0))
+        owner = ownership.resolve(self.hub, "service/inventory")
+        self.assertEqual(entry["repo"], owner["checkout"])
+        self.assertEqual(entry["spec"]["name"], "Inventory")
+        self.assertEqual(entry["active"], 1)
+        self.assertTrue(entry["installer"])
+        self.assertIsNone(catalog.release(self.hub, "service", "inventory", 1)["port"])
+        catalog.assert_running(self.hub, "inventory", 1)
+        with self.assertRaisesRegex(ValueError, "ki_ctl.py install"):
+            catalog.deploy(self.hub, "inventory", 1, {})
+        with self.assertRaisesRegex(ValueError, "reserved"):
+            service_builder.validate_candidate_id({"id": "inventory", "port": 19080}, {})
+
+    def test_inventory_companion_keeps_its_owner_and_service_dependency(self):
+        selection = (ios.KIND, ios.INVENTORY, 0)
+        (initial,) = catalog.catalog(self.hub, selection)
+        self.assertIsNone(initial["project"])
+        self.assertEqual(initial["stage"], "Draft spec")
+        self.assertFalse(initial["versions"])
+        project = creator.act(self.hub, "create", {"title": "Inventory"})["id"]
+        (app,) = catalog.catalog(self.hub, selection)
+        self.assertEqual(app["project"], project)
+        draft = app["draft"]
+        owner = ownership.resolve(self.hub, "ios-app/" + ios.INVENTORY)
+        checkout = Path(owner["checkout"])
+        self.assertEqual(draft["repo"], str(checkout))
+        self.assertEqual(draft["scheme"], owner["scheme"])
+        self.assertEqual(draft["xcode_project"], owner["xcode_project"])
+        xcode = checkout / draft["xcode_project"]
+        self.assertTrue((xcode / "project.pbxproj").is_file())
+        self.assertTrue((xcode / "xcshareddata/xcschemes" / f"{draft['scheme']}.xcscheme").is_file())
+        self.assertEqual(draft["bundle_id"], "local.ki.inventory-companion")
+        self.assertEqual(draft["dependencies"], [{"kind": "service", "id": "inventory", "version": None}])
+        for name in ("spec", "plan", "tasks"):
+            self.assertEqual(draft[name], (checkout / ios.INVENTORY_CHANGE / f"{name}.md").read_text())
+        with self.assertRaisesRegex(ValueError, "Inventory service dependency"):
+            ios.act(self.hub, "save", dict(target=ios.INVENTORY, revision=app["revision"],
+                                           draft={**draft, "dependencies": []}), checkout)
+        pinned = {**draft, "dependencies": [{"kind": "service", "id": "inventory", "version": 1}]}
+        saved = ios.act(self.hub, "save", dict(target=ios.INVENTORY, revision=app["revision"], draft=pinned), checkout)
+        self.assertEqual(catalog.catalog(self.hub, selection), [saved])
 
     def test_savour_draft_precedes_registration_and_keeps_dependency_unresolved(self):
         selection = (ios.KIND, ios.SAVOUR, 0)

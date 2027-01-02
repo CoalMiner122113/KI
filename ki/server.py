@@ -27,6 +27,7 @@ from . import build_specs, change_models, creator, creator_catalog, creator_mode
 from . import evaluations, inference, change_execution, change_specs, creator_companion, ownership, project_versions
 from .engine import Hub, ident, next_time
 from . import runtime_catalog as catalog
+from . import inventory
 from .service import backend, describe, executable, development_apps, http, inference_timeout, models, register_model, root as model_root
 from .service_storylight import Service as StorylightService
 from .service_comfyui import Service as ComfyUIService
@@ -310,6 +311,9 @@ class Handler(BaseHTTPRequestHandler):
             name, kind = creator_assets[path]
             return self.send_bytes((WEB / "creator" / name).read_bytes(), kind)
         hub_assets = {
+            "/inventory/": ("inventory/index.html", "text/html; charset=utf-8"),
+            "/inventory/app.js": ("inventory/app.js", "application/javascript"),
+            "/inventory/style.css": ("inventory/style.css", "text/css"),
             "/": ("index.html", "text/html"),
             "/automation.js": ("automation.js", "application/javascript"),
             "/workspace.js": ("workspace.js", "application/javascript"),
@@ -349,6 +353,12 @@ class Handler(BaseHTTPRequestHandler):
         if not admin and not (client and path.startswith("/v1/")):
             return self.reply({"error": "KI access key required"}, 401)
         data = self.json_body() if self.command == "POST" else {}
+        if admin and path.startswith(inventory.ADMIN):
+            result = inventory.admin(h, getattr(self.server, "device_port", None),
+                                     self.command, path.removeprefix(inventory.ADMIN), data)
+            if isinstance(result, bytes):
+                return self.send_bytes(result, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            return self.reply(result)
         if admin and path.startswith("/api/v1/learning/"):
             if standalone:
                 if self.command == "POST" and path.endswith("/learning/open"):
@@ -400,6 +410,7 @@ class Handler(BaseHTTPRequestHandler):
                 applications=development_apps(),
                 opencode=self.server.opencode.status() if hasattr(self.server, "opencode") else {"state": "unavailable"},
                 creator={"state": "ready", "last_started": getattr(self.server, "started_at", None)},
+                inventory={"state": "ready", "last_started": getattr(self.server, "started_at", None)},
                 tools=h.rows("SELECT id,active FROM tools WHERE id NOT IN ('tool-builder','service-builder') ORDER BY id"),
                 runs=h.rows(
                     "SELECT id,tool,v,state,origin,created,ended FROM runs ORDER BY created DESC LIMIT 150"
@@ -892,6 +903,8 @@ class Handler(BaseHTTPRequestHandler):
                         pass
             with exc:
                 self.reply({"error": str(exc)}, exc.code)
+        except inventory.Problem as exc:
+            self.reply({"error": str(exc)}, exc.status)
         except change_specs.ConcurrentTurn as exc:
             self.reply({"error": str(exc)}, 425)
         except creator.workspace.Conflict as exc:
@@ -908,7 +921,7 @@ class Handler(BaseHTTPRequestHandler):
 class DeviceHandler(Handler):
     def serve(self):
         path = urlsplit(self.path).path
-        if not path.startswith(creator_companion.PREFIX):
+        if not path.startswith((creator_companion.PREFIX, inventory.DEVICE)):
             return self.reply({"error": "Unknown KI device route."}, 404)
         hub = self.server.hub
         host = self.headers.get("Host")
@@ -917,6 +930,9 @@ class DeviceHandler(Handler):
                 or self.headers.get("Origin") is not None):
             return self.reply({"error": "Use the private KI companion endpoint."}, 403)
         authorization = self.headers.get("Authorization", "")
+        if path.startswith(inventory.DEVICE):
+            return self.reply(inventory.device_request(hub, authorization, self.command,
+                                                       path.removeprefix(inventory.DEVICE), self.json_body))
         if not creator_companion.authorized(hub, authorization):
             return self.reply({"error": "Enter an active Creator enrollment from KI on the Mac."}, 401)
         data = self.json_body() if self.command == "POST" else {}
@@ -1097,6 +1113,7 @@ def main():
         return infer(messages)
 
     h.infer = scoped_infer
+    h.inventory_infer = lambda messages: infer(messages, structured=True, thinking=False, output_limit=2048)
     h.workflow_infer = workflow_infer
 
     def learning_inference(messages, record):

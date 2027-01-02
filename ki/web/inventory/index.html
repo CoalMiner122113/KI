@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Inventory · KI</title>
+    <link rel="stylesheet" href="/theme.css">
+    <link rel="stylesheet" href="/inventory/style.css">
+    <script src="/theme.js"></script>
+    <script defer src="/auth.js"></script>
+    <script defer src="/inventory/app.js"></script>
+</head>
+<body>
+<header>
+    <a class="back" href="/#services"><span data-icon="back"></span> KI Services</a>
+    <div class="brand"><span data-icon="box"></span>Inventory</div>
+    <div class="settings"><ki-appearance></ki-appearance><button id="lock" class="quiet">Lock</button></div>
+</header>
+<p id="notice" role="status"></p>
+<form id="signIn" hidden>
+    <h1>Unlock Inventory</h1>
+    <label>KI operator key<input type="password" id="key" required autocomplete="current-password"></label>
+    <button class="primary">Unlock KI</button>
+</form>
+<div id="workspace" hidden>
+    <aside>
+        <h2>Inventories</h2>
+        <nav aria-label="Inventories" id="collections"></nav>
+        <button class="quiet" id="create"><span data-icon="plus"></span> New inventory</button>
+        <hr>
+        <button class="quiet" id="access"><span data-icon="people"></span> Sharing &amp; iPhone</button>
+        <button class="quiet" id="export"><span data-icon="download"></span> Export to Excel</button>
+    </aside>
+    <main>
+        <div class="titlebar">
+            <div><h1 id="title"></h1><span class="meta" id="privacy"></span></div>
+            <div class="actions">
+                <button id="ask"><span data-icon="spark"></span>Ask KI</button>
+                <button id="add" class="primary"><span data-icon="plus"></span>Add item</button>
+            </div>
+        </div>
+        <div id="filters" role="group" aria-label="Filter items"></div>
+        <div class="toolbar">
+            <label class="search"><span data-icon="search"></span><input type="search" id="search" aria-label="Search items" placeholder="Search items, locations or notes"></label>
+            <select id="sort" aria-label="Sort items">
+                <option value="name">Name A–Z</option>
+                <option value="location">Location</option>
+                <option value="expires">Earliest date</option>
+                <option value="confirmed">Oldest check</option>
+            </select>
+            <button class="square" id="refresh" title="Refresh from the Mac" aria-label="Refresh"><span data-icon="refresh"></span></button>
+        </div>
+        <div id="items"></div>
+    </main>
+</div>
+<dialog id="sheet" aria-labelledby="sheetTitle">
+    <div class="sheetHead"><h2 id="sheetTitle"></h2><button id="close" class="square quiet" aria-label="Close"><span data-icon="close"></span></button></div>
+    <div id="content"></div>
+    <p role="alert" id="error"></p>
+</dialog>
+<template id="emptyArt">
+    <svg viewBox="0 0 202 120" width="180" height="108" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M10 102h182M26 110h150" opacity=".45"/>
+        <g fill="var(--wash)">
+            <rect x="27" y="45" width="49" height="57" rx="9"/><rect x="31" y="36" width="41" height="9" rx="3"/>
+            <path d="M88 47h89l-10 55H98z"/><path d="M88 47l14-15h59l16 15z"/>
+        </g>
+        <rect x="34" y="63" width="35" height="22" rx="3" fill="var(--panel)"/>
+        <path d="M46 78q2-8 12-9-2 10-12 9M115 47l6-15h20l6 15v13l-8-3-7 3-8-3-9 3z" fill="var(--gold)"/>
+        <path d="M114 75h33M121 83h19M75 12v12M69 18h12M184 26v8M180 30h8"/>
+    </svg>
+</template>
+</body>
+</html>

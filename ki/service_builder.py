@@ -15,7 +15,7 @@ from . import host, specs, workflow as workflow_engine
 
 ID = re.compile(r"[a-z][a-z0-9-]{1,62}")
 RESERVED = {"llama-cpp", "tool-builder", "service-builder", "storylight", "comfyui", "opencode", "llama",
-            "creator", "ki", "savour"}
+            "creator", "ki", "savour", "inventory"}
 
 
 def manifest():

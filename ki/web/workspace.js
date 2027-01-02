@@ -111,6 +111,7 @@ function serviceDirectory() {
         '<p>' + esc(selected.reason || selected.detail || selected.address || '') + '</p>' +
         (selected.reason ? '<p>Check host access and refresh before taking action.</p>' : '') +
         (selected.id === 'creator' ? '<a href="/creator/#/projects">Open Creator →</a>' :
+            selected.id === 'inventory' ? '<a href="/inventory/">Open Inventory →</a>' :
             selected.id === 'learning' && !selected.adapter ? '<a href="/learning/">Open Learning →</a>' :
             link('services/'+selected.id,'View details →')) + '</div>' : '';
     return '<div class="ki-bar">' + tabs + link('specs/new/component=service','Create service') +
