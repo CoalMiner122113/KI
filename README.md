@@ -17,6 +17,10 @@ KI is a personal AI hub hosted on this Mac. It uses local model inference and Op
 | [KI Learning](specs/023-learning-workspace/spec.md) | Standalone Mac service and iPhone companion installed. See [acceptance evidence](specs/023-learning-workspace/evidence/local-qa.md). |
 | [Creator Companion](specs/024-creator-companion/spec.md) | iPhone source and KI device API. See the [connection guide](ios/CreatorCompanion/README.md). |
 
+## Renew iPhone companion apps
+
+Run `python3 ki_ctl.py ios status` to see the last verified signing deadlines. The [Mac renewal guide](specs/changes/035-ios-renewal/operator.md) covers the first physical install, six-hour checks, and optional private Tailscale delivery using the host `ios-install` skill. Renewal is off by default and pins one reviewed app revision.
+
 ## Configure inference and hand off a spec
 
 Open **Inference** to select a KI-managed runtime (llama.cpp, Unsloth or oMLX), LM Studio or another OpenAI-compatible server. Set the model ID, endpoint, context window, output budget, temperature and top P, then save the named profile. The outer wheel selects the runtime and the inner wheel selects one of its available models. Copy the harness URL in the center, check status and context, or start and stop a KI-managed instance. The wheels, detailed fields and export preview share the selection. For KI, compare the requested settings with the loaded model and context and use the explicit start or restart control when needed. For an external server, load the model there and use **Check endpoint & list models** to discover its advertised IDs.

@@ -22,6 +22,8 @@ Use `ki/ownership.json` and `ki.ownership.resolve` to resolve a component before
 
 ## Run and verify
 
+For iPhone delivery, use the Mac's `ios-install` skill in a shell-enabled KI session. See the [companion renewal guide](specs/changes/035-ios-renewal/operator.md) for `python3 ki_ctl.py ios status`, enrollment and scheduling. Keep signing, private hosting and installation separate from catalogue publication. A hosted build alone does not confirm installation.
+
 - For KI Python changes, run `python3 -m unittest discover -s tests` from the root. The integration checks bind loopback ports and some cases require access to the macOS sandbox runner. For browser changes, run `node --check` on edited scripts and check the affected workflow in a browser.
 - For a separate KI test instance, run `python3 -m ki.server --home <temporary-directory> --port 18767`. Read test operator credentials directly from that instance when needed. Keep keys out of logs and evidence. KI's built-in service controls may still refer to the normal local service ports, so use temporary fixtures and avoid operating those services from an isolated instance.
 - For Storylight, keep the Mac authoritative. The phone reads local snapshot copies and shares proposed feedback. Evolve the [snapshot contract](specs/016-storylight-companion/contract.md) with the exporter and mobile reader, and use synthetic books to check compatibility.

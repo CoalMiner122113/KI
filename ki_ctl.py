@@ -74,7 +74,10 @@ def install():
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
+    if sys.argv[1:2] == ["ios"]:
+        from ki.ios_renewal import main
+        sys.exit(main(sys.argv[2:]))
+    parser = argparse.ArgumentParser(epilog="For companion renewals, see ki_ctl.py ios --help.")
     parser.add_argument("action", choices=["install", "open"])
     if parser.parse_args().action == "install":
         install()
