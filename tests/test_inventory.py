@@ -203,6 +203,28 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(inventory._flags(item, today, now + 30 * 86400 - 1), [])
         self.assertEqual(inventory._flags(item, today, now + 30 * 86400), ["check"])
 
+    def test_review_only_model_reply_and_one_repair_for_bad_edits(self):
+        before = self.admin("mutate", mutation(self.pantry, item=dict(name="Rice", quantity=1.5, unit="kg")))
+        args = dict(inventory_id=self.pantry, question="Set rice to 2.5 kg")
+        self.hub.service = Mock()
+        self.hub.service.status.return_value = {"state": "ready"}
+        change = dict(row=1, field="quantity", value=2.5)
+        self.hub.inventory_infer = infer = Mock(return_value=json.dumps(dict(answer="", suggestions=[change])))
+        reply = self.admin("ask", args)
+        self.assertTrue(reply["answer"])
+        self.assertEqual(reply["suggestions"][0]["value"], 2.5)
+        self.assertEqual(infer.call_count, 1)
+        invalid = json.dumps(dict(answer="Restock", suggestions=[change, change]))
+        advice = dict(answer="Buy another bag.", suggestions=[])
+        infer.side_effect = [invalid, json.dumps(advice)]
+        reply = self.admin("ask", dict(args, question="What should I restock?"))
+        self.assertEqual(reply, advice)
+        self.assertEqual(infer.call_count, 3)
+        infer.side_effect = [invalid, invalid]
+        self.admin("ask", args, code=502)
+        self.assertEqual(infer.call_count, 5)
+        self.assertEqual(self.admin(), before)
+
     def test_inference_and_export_are_scoped_and_proposals_require_review(self):
         for target, name in ((self.pantry, "Té"), (self.wardrobe, "Private coat")):
             self.admin("mutate", mutation(target, item=dict(name=name, quantity=1)))
