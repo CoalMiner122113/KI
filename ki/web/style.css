@@ -367,6 +367,8 @@ body>aside {background:#122920;overflow:auto;padding:20px 14px;scrollbar-width:t
 main,#app,.grid>*,.row>* {min-width:0}
 #app>h1,#app>div:not(.oc-top)>h1,.if-heading h1 {font-size:clamp(28px,3vw,36px);letter-spacing:-.046em}
 #app>h1 {margin:0 0 20px}
+/* Route changes focus the page title for orientation. Keep focus rings on controls. */
+#app h1[tabindex="-1"]:focus {outline:none}
 body:not(.oc-mode) #app {padding:26px 4% 55px}
 main>header {padding:0 4%;gap:8px;flex-wrap:wrap;height:auto;min-height:58px}
 .header-tools {gap:14px}

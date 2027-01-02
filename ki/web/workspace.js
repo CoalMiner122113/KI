@@ -73,7 +73,7 @@ function overviewPage() {
         'No service alerts';
     const named = issues.slice(0, 3);
     const remaining = issues.length - named.length;
-    const more = remaining ? ' <a class="ki-more" href="#services?view=attention" aria-label="+' +
+    const more = remaining ? ' <a class="ki-more" data-focus-key="overview-more" href="#services?view=attention" aria-label="+' +
         remaining + ' more, view all ' + issues.length + ' services that need attention">+' + remaining + ' more</a>' : '';
     const subtitle = issues.length ? esc(named.map(s=>s.name).join(' · ')) + more :
         'Last checked ' + esc(new Date().toLocaleTimeString());
@@ -81,7 +81,8 @@ function overviewPage() {
     const hero = '<div class="ki-health"><a class="ki-gauge" href="#services?view=running" style="--share:' +
         (100*live/services.length) + '%"><strong>' + live + '/' + services.length + '</strong>running</a>' +
         '<div><small>Service health</small><h2>' + title + '</h2><p>' + subtitle + '</p>' +
-        link(issues.length ? 'services?view=attention' : 'services',issues.length ? 'Review services →' : 'All services →') +
+        (issues.length ? '<a data-focus-key="overview-review" href="#services?view=attention">Review services →</a>' :
+            link('services','All services →')) +
         '</div><div class="ki-totals">' + link('runs', queued + ' queued request' + (queued === 1 ? '' : 's')) +
         link('schedules?view=enabled', scheduled.length + ' enabled schedule' + (scheduled.length === 1 ? '' : 's')) + '</div></div>';
     return hero + '<div class="grid">' + sec('Recent runs',runRows(state.runs.slice(0,3)) + link('runs','Run history →')) +

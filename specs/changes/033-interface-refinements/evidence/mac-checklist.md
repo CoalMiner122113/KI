@@ -1,6 +1,6 @@
-# Pending Mac review for 033-interface-refinements
+# Mac review for 033-interface-refinements
 
-No item below is a cloud acceptance claim. Signed iPhone testing remains deferred.
+See the [Mac results and navigation correction](2027-01-02-mac.md). Signed iPhone testing remains deferred.
 
 1. Pin the published candidate and its matching Linux evidence. Compare the main, cloud and prior annotated tag refs. Verify bundle checksums, scope, ancestry, review patch replay and tree before integration. Use a separate clean checkout. Preserve intervening work.
 2. Run full discovery with the normal Mac Python and an empty temporary HOME. Require all 201 accepted IDs plus any additions, including native listeners and sandbox cases. Record failures, errors and skips. Keep the Playwright environment separate if needed. Repeat JS syntax, six Node checks, full specs, strict 030–033, interface, recovery and any added browser suite on the final clean integration revision.

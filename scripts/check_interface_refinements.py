@@ -69,6 +69,10 @@ def navigation(page, fixture):
         page.locator(".ki-health").wait_for()
         check_link(page, "overview", "keyboard")
         assert page.evaluate("document.activeElement.matches('#app h1')")
+        assert page.evaluate("getComputedStyle(document.activeElement).outlineStyle === 'none'"), "Boxed page title"
+        page.keyboard.press("Tab")
+        assert page.evaluate("""document.activeElement.matches('#app a:focus-visible') &&
+            getComputedStyle(document.activeElement).outlineStyle !== 'none'"""), "Missing link focus indicator"
 
     page.set_viewport_size(dict(width=1366, height=900))
     open_page(page, fixture, "services", ".ki-inspector")
@@ -241,6 +245,30 @@ def overview(page, fixture):
             page.go_back()
         hero.wait_for()
         assert target.evaluate("a => a === document.activeElement")
+    # The two links share a URL. Back should return to the exact origin,
+    # even when the remainder changes while the service list is open.
+    review = hero.get_by_text("Review services →", exact=True)
+    for width, height in [(390, 844), (1366, 900)]:
+        page.set_viewport_size(dict(width=width, height=height))
+        for source, remaining in [(review, 5), (extra, 5), (extra, 4), (extra, 3)]:
+            for service, status in zip(state["managed_services"], statuses):
+                service["state"] = status
+            page.evaluate("render()")
+            assert extra.inner_text() == "+2 more"
+            label = source.inner_text()
+            source.focus()
+            page.keyboard.press("Enter")
+            page.locator('.ki-views [aria-current][href="#services?view=attention"]').wait_for()
+            assert page.locator("li[data-service]").count() == 5
+            for service in state["managed_services"][remaining:]:
+                service["state"] = "stopped"
+            page.go_back()
+            hero.wait_for()
+            page.wait_for_function("document.activeElement.matches('.ki-health a, #app h1')")
+            assert hero.locator("h2").inner_text() == f"{remaining} services need attention"
+            expected_link = review if remaining == 3 else source
+            assert expected_link.evaluate("a => a === document.activeElement"), (width, label, remaining)
+            print("UI-15 Back", width, label, "alerts", remaining, "focus", expected_link.inner_text())
     page.unroute(pattern, snapshot)
     print("UI-15 Enter and Back, live count change, escaped and long names, running and work links passed")
 

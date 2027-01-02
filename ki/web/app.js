@@ -1548,14 +1548,19 @@ document.addEventListener('pointerup',()=>draggingWorkflowNode=null);
 history.scrollRestoration = 'manual';
 document.addEventListener('click', event => {
     const anchor = event.target.closest('a[href^="#"]');
-    if (anchor && !event.defaultPrevented) history.replaceState({y:scrollY, focus:anchor.hash}, '');
+    if (!anchor || event.defaultPrevented) return;
+    const entry = {y:scrollY, focus:anchor.hash};
+    if (anchor.dataset.focusKey) entry.focusKey = anchor.dataset.focusKey;
+    history.replaceState(entry, '');
 });
 window.addEventListener('hashchange', async () => {
     const target = location.hash, back = history.state;
     try {
         await render();
         if (target !== location.hash) return;
-        const focus = back?.focus && Array.from($('app').querySelectorAll('a')).find(a=>a.hash===back.focus);
+        // A destination can have several links. The original may disappear on refresh.
+        const links = back?.focus ? Array.from($('app').querySelectorAll('a')).filter(a => a.hash === back.focus) : [];
+        const focus = (back?.focusKey && links.find(a => a.dataset.focusKey === back.focusKey)) || links[0];
         const heading = $('app').querySelector('h1');
         if (heading) heading.tabIndex = -1;
         (focus || heading)?.focus({preventScroll:true});
